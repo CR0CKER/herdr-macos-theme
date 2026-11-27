@@ -111,7 +111,29 @@ function label(tab, lead) {
 //   [{ "mod": "my-mod", "label": "Do it", "icon": "mods/my-mod/icon.svg", "tooltip": "…" }]
 // A click opens that mod as an invisible 1×1 window with props {terminal, pane, tab, space, cwd}
 // of the focused terminal; the mod does its work and closes itself (`closeOverlay(props().overlay)`).
+// An entry with "panel": true is a side panel instead, like Files and Changes: its mod gets a block
+// `panel-<mod>` in the layout's panel-body stack (added with layout.set when missing, so it comes
+// back after a reinstall), and its button slides the panel open on it.
 const BUTTONS_FILE = "tab-buttons.json";
+const panelId = (b) => `panel-${b.mod}`;
+
+// Adds missing panel blocks to the shown layout. The tree is the live one (layout()), so the
+// person's sizes and hidden states are kept; layout.set alone would fall back to the file's.
+function ensurePanels(entries, tried) {
+  const want = entries.filter((b) => b.panel && !tried.has(b.mod));
+  if (!want.length) return;
+  const tree = JSON.parse(JSON.stringify(layout() ?? null));
+  const body = find(tree, "panel-body");
+  if (!body || !Array.isArray(body.children)) return;
+  let added = false;
+  for (const b of want) {
+    tried.add(b.mod);
+    if (body.children.some((c) => c.id === panelId(b))) continue;
+    body.children.push({ id: panelId(b), type: "block", content: { mod: b.mod } });
+    added = true;
+  }
+  if (added) run("layout.set", { layout: tree });
+}
 
 function parseButtons(text) {
   try {
@@ -198,6 +220,7 @@ export default class Tabs extends View {
       const file = `${appHome()}/${BUTTONS_FILE}`;
       for (;;) {
         this.extraButtons = parseButtons(await readTextFile(file).catch(() => null));
+        ensurePanels(this.extraButtons, this.panelsTried ??= new Set());
         cx.notify();
         let batch;
         do batch = await watchFolder(appHome());
@@ -374,7 +397,9 @@ export default class Tabs extends View {
       : 10;
     const panel = find(root, "panel"), body = find(root, "panel-body");
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
-    this.syncPanel(space, panel, body, enabled);
+    // Added: panels from tab-buttons.json (those whose block is in the layout) count as panels too.
+    const customPanels = (this.extraButtons ?? []).filter((b) => b.panel && (body?.children ?? []).some((c) => c.id === panelId(b)));
+    this.syncPanel(space, panel, body, [...enabled, ...customPanels.map(panelId)]);
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
       return h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
@@ -459,7 +484,8 @@ export default class Tabs extends View {
       })
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
-      .children((this.extraButtons ?? []).map((b, i) => h_flex().id(`extra-${i}-${b.mod}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
+      .children(customPanels.map((b) => panelButton(panelId(b), b.label ?? b.mod, b.icon ?? "mods/files/file.svg"))) // Added
+      .children((this.extraButtons ?? []).filter((b) => !b.panel).map((b, i) => h_flex().id(`extra-${i}-${b.mod}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
         .text_size(12).bg(bar).text_color(t.muted)
         .hover(s => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", stop)
         .on_click(() => runButton(b))

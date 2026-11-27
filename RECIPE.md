@@ -101,6 +101,10 @@ agents under them.
 
 ## Watch out
 
+- Panels from `tab-buttons.json`: `layout.set` with a tree read from the layout *file* drops the
+  person's saved sizes (the state file is cleared). Build the new tree from `layout()` (live, with
+  their sizes) and add only the `panel-<mod>` block to `panel-body`, once per session.
+
 - Scrollbars: `overflow_y_scrollbar` paints a flat, square-ended bar whose look can't be changed
   (a placed `Scrollbar` only takes the size of its box). The Spaces and Agents lists and the Files
   tree scroll bare (`overflow_y_scroll` + `ScrollHandle`) and draw their own thumb from
