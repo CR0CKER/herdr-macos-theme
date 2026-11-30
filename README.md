@@ -72,10 +72,15 @@ theme keeps your buttons):
 [{ "mod": "my-mod", "label": "Do it", "icon": "mods/my-mod/icon.svg", "tooltip": "What it does" }]
 ```
 
-A click opens that mod as an invisible 1×1 window with the focused terminal in its props
+Add `"panel": true` to make an entry a side panel like Files: its mod gets a slot in the panel
+(added to the layout automatically, also after a reinstall), and its button slides the panel open
+on it, remembered per space. Otherwise, a click opens that mod as an invisible 1×1 window with the focused terminal in its props
 (`terminal`, `pane`, `tab`, `space`, `cwd`); the mod does its job and closes itself with
 `closeOverlay(props().overlay)`. A window doesn't take the keyboard, so focus stays where it was.
 For a shortcut, bind `mod.open:my-mod` in keys.json; the mod then falls back to `focused()`.
+
+The bar shows these buttons, like Files and the chat button, as icons only; the tooltip (or the
+label, when there is no tooltip) shows on hover. A button without an icon shows its label.
 
 ## Chats with herdr-chat
 
