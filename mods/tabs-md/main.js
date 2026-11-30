@@ -402,9 +402,10 @@ export default class Tabs extends View {
     this.syncPanel(space, panel, body, [...enabled, ...customPanels.map(panelId)]);
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
-      return h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
-        .text_size(12).bg(on ? t.selected : bar).text_color(on ? t.foreground : t.muted)
-        .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
+      // Changed: icon only, like the chat button beside it; the name shows on hover.
+      return h_flex().id(`panel-${id}`).size(26).flex_none().items_center().justify_center().rounded(6)
+        .bg(on ? t.selected : bar).text_color(on ? t.foreground : t.muted)
+        .hover(s => s.bg(t.hover)).on_mouse_down("left", stop).tooltip(label)
         // Changed: the panel slides open and shut (slidePanel); switching between Files and Changes
         // while it's open stays instant.
         .on_click((_e, cx) => {
@@ -413,7 +414,7 @@ export default class Tabs extends View {
           if (on && !closing) slidePanel(false, null, cx);
           else if (panel && !panel.hidden && !closing) run("layout.select", { stack: "panel-body", child: id });
           else slidePanel(true, id, cx);
-        }).child(svg(icon).size(14)).child(label);
+        }).child(svg(icon).size(14));
     };
     // On the card (props.surface) the bar has no fill of its own, so the card's rounded corners show.
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().when(!props()?.surface, el => el.bg(bar)).border_b(1).border_color(t.border)
@@ -485,13 +486,20 @@ export default class Tabs extends View {
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
       .children(customPanels.map((b) => panelButton(panelId(b), b.label ?? b.mod, b.icon ?? "mods/files/file.svg"))) // Added
-      .children((this.extraButtons ?? []).filter((b) => !b.panel).map((b, i) => h_flex().id(`extra-${i}-${b.mod}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
-        .text_size(12).bg(bar).text_color(t.muted)
-        .hover(s => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", stop)
-        .on_click(() => runButton(b))
-        .when(typeof b.tooltip === "string" && b.tooltip, el => el.tooltip(b.tooltip))
-        .when(typeof b.icon === "string" && b.icon, el => el.child(svg(b.icon).size(14)))
-        .when(typeof b.label === "string" && b.label, el => el.child(b.label))))
+      // Changed: a button with an icon shows only the icon (its tooltip, or else its label, on
+      // hover); one without an icon keeps its label so it isn't blank.
+      .children((this.extraButtons ?? []).filter((b) => !b.panel).map((b, i) => {
+        const icon = typeof b.icon === "string" && b.icon ? b.icon : null;
+        const label = typeof b.label === "string" && b.label ? b.label : null;
+        const tip = typeof b.tooltip === "string" && b.tooltip ? b.tooltip : label;
+        return h_flex().id(`extra-${i}-${b.mod}`).h(26).flex_none().items_center().justify_center().rounded(6)
+          .when(Boolean(icon), el => el.w(26)).when(!icon, el => el.px(8).text_size(12))
+          .bg(bar).text_color(t.muted)
+          .hover(s => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", stop)
+          .on_click(() => runButton(b))
+          .when(Boolean(tip), el => el.tooltip(tip))
+          .child(icon ? svg(icon).size(14) : label ?? b.mod);
+      }))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-md/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs-md/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/tabs-md/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
