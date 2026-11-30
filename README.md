@@ -79,6 +79,9 @@ on it, remembered per space. Otherwise, a click opens that mod as an invisible 1
 `closeOverlay(props().overlay)`. A window doesn't take the keyboard, so focus stays where it was.
 For a shortcut, bind `mod.open:my-mod` in keys.json; the mod then falls back to `focused()`.
 
+The bar shows these buttons, like Files and the chat button, as icons only; the tooltip (or the
+label, when there is no tooltip) shows on hover. A button without an icon shows its label.
+
 ## Chats with herdr-chat
 
 With the [herdr-chat](https://github.com/CR0CKER/herdr-chat) mod installed (Claude Code as a chat
