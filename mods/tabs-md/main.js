@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle, Popup } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand, checking, props, setShared, focused, appHome, readTextFile, watchFolder } from "herdr";
+import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand, checking, props, setShared, focused, appHome, readTextFile, watchFolder, exec, home, hc } from "herdr";
 
 
 function find(node, id) {
@@ -161,6 +161,16 @@ function reorderIndex(from, to, after) {
   return place === from ? null : place + 1;
 }
 
+// Added: the shown tab as a chat or as Claude Code's terminal app, switched by herdr-chat (if
+// installed: github.com/CR0CKER/herdr-chat), which opens as an invisible overlay to do it. The
+// chat button and the tabs-md.chat command.
+function chatSwitch() {
+  const tab = spaces().find(s => s.active)?.tabs?.find(t => t.active)?.id;
+  // 2x2px, no frame: Herdr reads a size up to 1 as a share of the window (a "1x1" overlay was
+  // window-sized, and its frame drew a grey line across the window during the switch).
+  if (tab) openOverlay({ mod: "herdr-chat", kind: "popup", width: 2, height: 2, frame: "none", props: { switch: tab } });
+}
+
 export default class Tabs extends View {
   init(_props, cx) {
     this.pressed = null;
@@ -173,8 +183,15 @@ export default class Tabs extends View {
       for (;;) {
         const command = await nextCommand();
         if (command === "sidebar") toggleSidebar(cx);
+        else if (command === "chat") chatSwitch(); // Added
       }
     });
+    // Added: herdr-chat support when it's installed (the chat toggle, chats' status).
+    if (cx) readTextFile(`${appHome()}/mods/herdr-chat/mod.json`).then(text => {
+      if (!text) return;
+      this.chatInstalled = true; cx.notify();
+      if (!checking()) { this.pollChats(cx); cx.timer.every(1000, cx => this.pollChats(cx)); }
+    }).catch(() => {});
     // Added: extra buttons (see BUTTONS_FILE); reread when the file changes.
     this.extraButtons = [];
     if (cx && !checking()) cx.spawn(async (cx) => {
@@ -187,6 +204,46 @@ export default class Tabs extends View {
         while (batch.length && !batch.some(p => p === file || p === appHome() || p === `${appHome()}/`));
       }
     });
+  }
+
+  // Added: herdr-chat's chats (github.com/CR0CKER/herdr-chat): their Claude Code runs without a
+  // pane, so Herdr's agent status doesn't reach the tab, the Agents list or the rail. Their bridges
+  // write status.json; this bar (always on screen) reads them once a second, keeps the live ones
+  // (bridge process running, the chat not switched to the terminal), turns "done" into "idle" once
+  // the chat's tab has been shown since (as Herdr does for agents), and shares the list as
+  // "herdr-chat.chats" for agents-md and spaces-md. A chat whose tab has been gone for three checks
+  // has its bridge stopped (closing a tab doesn't end a terminal outside it).
+  async pollChats(cx) {
+    const script = 'for d in "$1"/*/; do [ -f "$d/meta.json" ] && [ -f "$d/status.json" ] || continue; ' +
+      'pid=$(sed -n \'s/.*"pid": *\\([0-9]*\\).*/\\1/p\' "$d/status.json"); a=0; [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && a=1; ' +
+      'printf \'%s\\t%s\\t%s\\n\' "$a" "$(tr -d \'\\n\' < "$d/meta.json")" "$(tr -d \'\\n\' < "$d/status.json")"; done';
+    let r;
+    try { r = await exec("sh", ["-c", script, "sh", `${home()}/.local/state/herdr-chat`]); } catch { return; }
+    this.chatSeen ??= {};
+    this.chatGone ??= {};
+    const shownTab = spaces().find(s => s.active)?.tabs?.find(tb => tb.active)?.id;
+    const chats = [];
+    for (const line of (r.stdout ?? "").split("\n")) {
+      const [alive, metaText, statusText] = line.split("\t");
+      if (alive !== "1") continue;
+      let meta, status;
+      try { meta = JSON.parse(metaText); status = JSON.parse(statusText); } catch { continue; }
+      if (!meta?.tab || meta.mode === "terminal" || status.state === "ended") continue;
+      if (!spaces().some(sp => (sp.tabs ?? []).some(tb => tb.id === meta.tab))) {
+        this.chatGone[meta.session] = (this.chatGone[meta.session] ?? 0) + 1;
+        if (this.chatGone[meta.session] === 3 && meta.bridge) hc(["kill", meta.bridge]).catch(() => {});
+        continue;
+      }
+      delete this.chatGone[meta.session];
+      if (meta.tab === shownTab) this.chatSeen[meta.session] = status.at;
+      let st = status.state === "error" ? "blocked" : status.state;
+      if (st === "done" && (this.chatSeen[meta.session] ?? 0) >= status.at) st = "idle";
+      // msg: what a waiting chat waits for ("Allow Bash?", a question), for the Agents list.
+      chats.push({ session: meta.session, tab: meta.tab, space: meta.space, status: st, kind: status.kind, title: status.title,
+        msg: st === "blocked" ? status.msg ?? null : null, at: status.at });
+    }
+    const text = JSON.stringify(chats);
+    if (text !== this.chatsText) { this.chatsText = text; setShared("herdr-chat.chats", chats); cx.notify(); }
   }
 
   // Added: ends an agent drag shortly after release, so the drop target reads it first.
@@ -267,7 +324,12 @@ export default class Tabs extends View {
       .on_mouse_down("left", stop).on_click(action).child(label);
     const item = (c, i) => {
       const lead = panes().find(p => p.tab === c.id && p.program?.agent) ?? panes().find(p => p.tab === c.id);
-      const program = lead?.program;
+      // Changed: a herdr-chat tab (its pane is the chat mod; Claude Code runs without a pane) shows
+      // Claude's icon (the fixed-size copy) and the chat's status, which Herdr's tab status can't see.
+      const chat = !lead?.program?.icon && panes().some(p => p.tab === c.id && p.mod === "herdr-chat");
+      const program = chat ? { icon: "mods/spaces-md/icons/claude.svg", tint: false } : lead?.program;
+      const chatInfo = (shared("herdr-chat.chats") ?? []).find(ch => ch.tab === c.id);
+      const chatState = chatInfo && ["working", "blocked", "done"].includes(chatInfo.status) && !["working", "blocked", "done"].includes(c.status) ? chatInfo.status : null;
       const name = label(c, lead);
       const over = this.overTab?.i === i && this.dragSrc?.reordering && this.dragSrc.tab !== c.id; // Added
       return h_flex().id(`tab-${c.id}`).relative().h(29).px(10).gap(7).rounded(7).items_center().flex_none().text_size(12.8)
@@ -298,6 +360,9 @@ export default class Tabs extends View {
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
+        .when(Boolean(chatState), el => el.child(chatState === "working" // Added: a chat's status
+          ? svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)
+          : div().size(6).rounded(3).bg(t[chatState])))
         .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
         .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
@@ -378,7 +443,20 @@ export default class Tabs extends View {
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().mode("scrolling").track_scroll(this.scroll)
         .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })
         .children(shown.map(item)))
-      .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
+      .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu-md", kind: "popup", width: 250, height: 512 }))) // Changed: new-menu-md
+      // Added: chat / terminal switch for a Claude Code tab (with herdr-chat installed): filled while it's a chat.
+      .when(Boolean(this.chatInstalled) && Boolean(space), el => {
+        const current = (space.tabs ?? []).find(tb => tb.active)?.id;
+        const inTab = panes().filter(x => x.tab === current);
+        const isChat = inTab.some(x => x.mod === "herdr-chat");
+        const isClaude = inTab.some(x => x.terminal && (x.app === "claude-code" || x.program?.key === "claude"));
+        if (!isChat && !isClaude) return el;
+        return el.child(div().id("chat-switch").size(26).flex_none().flex().items_center().justify_center().rounded(6)
+          .bg(isChat ? t.selected : t.hover + "00").text_color(isChat ? t.foreground : t.dim)
+          .hover(s => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", stop)
+          .tooltip(isChat ? "Show as terminal" : "Show as chat")
+          .on_click(() => chatSwitch()).child(svg("mods/tabs-md/chat.svg").size(14)));
+      })
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
       .children((this.extraButtons ?? []).map((b, i) => h_flex().id(`extra-${i}-${b.mod}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)

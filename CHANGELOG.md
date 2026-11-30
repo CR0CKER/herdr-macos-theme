@@ -67,5 +67,9 @@ All on 26–27 November 2026, herdr-app 0.1.18. Newest last.
   gap (left or right half of the tab under the pointer).
 - Moving agents: drag a tab, an Agents-list row or a rail icon onto another space (or "New
   space") to move it there, running and with its name.
+- herdr-chat support (when that mod is installed): "Chat with Claude" in the + menu (`new-menu-md`,
+  a copy of Herdr's `new-menu`), Claude's icon and status on chat tabs, a chat/terminal button in
+  the tab bar (`tabs-md.chat`), chats in the Agents list and on the rail with what a waiting chat
+  waits for, and a closed chat's Claude Code stopped. Ported from Adwaita for Herdr.
 - Extra tab bar buttons: `tabs-md` shows buttons for other mods listed in the user's own
   `tab-buttons.json`, so personal buttons live in their own mod and survive reinstalling the theme.

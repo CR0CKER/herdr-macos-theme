@@ -172,6 +172,24 @@ function dragPayload(tab, source, label = "", program = null) {
 }
 
 // Polls `test` every 50 ms until it's true or `ms` have passed.
+// Added: herdr-chat's chats (github.com/CR0CKER/herdr-chat): their Claude Code runs without a
+// pane, so agents() leaves them out; tabs-md reads their status files and shares them as
+// "herdr-chat.chats". Shaped like agents() entries, with no pane (a click opens the chat's tab).
+function chatAgents() {
+  const out = [];
+  for (const ch of shared("herdr-chat.chats") ?? []) {
+    const space = spaces().find((sp) => (sp.tabs ?? []).some((tb) => tb.id === ch.tab));
+    if (!space) continue;
+    const tab = space.tabs.find((tb) => tb.id === ch.tab);
+    out.push({ address: `chat:${ch.session}`, pane: null, space: space.id, space_name: space.name, tab: tab.id,
+      tab_index: space.tabs.indexOf(tab), tab_name: tab.name, status: ch.status ?? "idle", app: "herdr-chat",
+      title: ch.title || tab.name, pane_name: tab.named ? tab.name : ch.title || null,
+      program: { icon: "mods/spaces-md/icons/claude.svg", name: "Claude", key: "claude", agent: true, tint: false },
+      seq: ch.at ?? 0, pinned: false, focused: space.active && tab.active, msg: ch.msg ?? null });
+  }
+  return out;
+}
+
 async function until(cx, test, ms = 3000) {
   for (const end = Date.now() + ms; Date.now() < end; await cx.sleep(50)) if (test()) return true;
   return test();
@@ -734,7 +752,7 @@ export default class Spaces extends View {
   // with its agents directly under it, joined by a line in the space's colour; the separate
   // agents list steps aside on the rail (chrome-md / tabs-md hide its block while folded).
   compact({ w, i }, t) {
-    const mine = agents().filter((a) => a.space === w.id);
+    const mine = [...agents(), ...chatAgents()].filter((a) => a.space === w.id); // Changed: herdr-chat's chats too
     const attention = w.status === "blocked" || w.status === "done";
     // The selected space gets a ring around its badge, with a small gap (no grey underlay);
     // the others reserve the same space so nothing shifts. Hover shows a faint ring.
@@ -850,10 +868,11 @@ export default class Spaces extends View {
       .hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => {
         if (Date.now() - (this.dragJustEnded ?? 0) < 200) return; // Added: the end of a drag isn't a click
-        run("pane.focus", { pane: a.pane }); this.quietCard(`agent-card-${a.address}`, cx);
+        a.pane ? run("pane.focus", { pane: a.pane }) : run("tab.select", { id: a.tab }); // Changed: a chat opens its tab
+        this.quietCard(`agent-card-${a.address}`, cx);
       })
       // Added: drag the icon onto another space to move the agent's tab there.
-      .on_mouse_down("left", (e) => { this.dragSrc = { tab: a.tab, x: e.position.x, y: e.position.y, started: false, label: agentName(a), program: a.program }; })
+      .on_mouse_down("left", (e) => { if (a.pane) this.dragSrc = { tab: a.tab, x: e.position.x, y: e.position.y, started: false, label: agentName(a), program: a.program }; }) // Changed: a chat isn't dragged
       .when(this.dragSrc?.started && this.dragSrc.tab === a.tab, (el) => el.opacity(0.4))
       .child(programIcon(a.program, AGENT_ICON, t.foreground) ?? div().text_color(t.muted).child(String(agentName(a))[0] ?? "?"))
       .child(h_flex().absolute().bottom(0).right(0).min_w(15).h(15).px(1).rounded(8).bg(t.chrome)
