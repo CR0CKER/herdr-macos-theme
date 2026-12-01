@@ -90,3 +90,8 @@
 ## 2026-12-01: drag files from the Files panel
 - Files and folders drag out of the Files panel (`files-md`): onto a terminal (Herdr types the path)
   or onto a herdr-chat chat (an @ reference; needs herdr-chat from 2026-12-01).
+
+## 2026-12-01: chat tabs move between spaces
+- A herdr-chat tab dropped on a space (or on "New space") moves there. The move only handled
+  terminal panes (park, then keep), and a chat tab has none, so the drop did nothing. spaces-md
+  now asks herdr-chat to move it (overlay `{move, to}`); needs herdr-chat from 2026-12-01 on.

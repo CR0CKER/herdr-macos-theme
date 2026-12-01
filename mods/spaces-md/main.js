@@ -627,11 +627,14 @@ export default class Spaces extends View {
   // Herdr has no move command: terminal.park takes a terminal's pane away (it keeps running), and
   // terminal.keep gives it a new tab in the shown space, named after the terminal; tab.rename then
   // puts the name back. A split tab's panes come back side by side, in order.
+  // A herdr-chat tab has no terminal (its pane is the chat mod; Claude Code runs without a pane):
+  // herdr-chat moves it, opened as an invisible overlay {move, to} (see moveChat).
   moveTab(d, target, cx) {
     cx.spawn(async (cx) => {
       const from = spaces().find((s) => s.id === d.space);
       const tab = from?.tabs?.find((c) => c.id === d.tab);
       const moving = panes().filter((p) => p.tab === d.tab && p.terminal).map((p) => ({ terminal: p.terminal, name: p.name }));
+      if (tab && !moving.length && panes().some((p) => p.tab === d.tab && p.mod === "herdr-chat")) return this.moveChat(d, target, cx);
       if (!tab || !moving.length) return;
       const gone = (m) => !panes().some((p) => p.terminal === m.terminal);
       const shown = (m) => panes().find((p) => p.terminal === m.terminal);
@@ -671,6 +674,31 @@ export default class Spaces extends View {
         notify({ title: "Couldn't move the agent", body: `${String(err?.message ?? err)}. It's still running: ${moving.map((m) => m.terminal).join(", ")} (hc ls).`, level: "error" });
       }
     });
+  }
+
+  // Added: moves a herdr-chat tab: to a new space (made first; its own first shell ends once the
+  // chat is there) or an existing one. herdr-chat opens the chat's new tab and closes the old one.
+  async moveChat(d, target, cx) {
+    try {
+      let space = target, placeholder = null;
+      if (target === "new") {
+        const known = new Set(spaces().map((s) => s.id));
+        run("space.new", { machine: d.machine ?? "", focus: true });
+        if (!(await until(cx, () => spaces().some((s) => !known.has(s.id) && s.tabs?.length)))) throw new Error("no new space");
+        const made = spaces().find((s) => !known.has(s.id));
+        space = made.id;
+        await until(cx, () => panes().some((p) => p.tab === made.tabs[0].id && p.terminal));
+        placeholder = panes().find((p) => p.tab === made.tabs[0].id && p.terminal)?.terminal ?? null;
+      }
+      openOverlay({ mod: "herdr-chat", kind: "popup", width: 2, height: 2, frame: "none", props: { move: d.tab, to: space } });
+      if (!(await until(cx, () => !spaces().some((s) => (s.tabs ?? []).some((c) => c.id === d.tab)), 8000))) return; // herdr-chat says why
+      if (placeholder && (await until(cx, () => terminals().some((x) => x.address === placeholder && x.state === "live"), 5000))) {
+        await cx.sleep(300);
+        run("terminal.kill", { terminal: placeholder });
+      }
+    } catch (err) {
+      notify({ title: "Couldn't move the chat", body: String(err?.message ?? err), level: "error" });
+    }
   }
 
   // Added: the "New space" drop row, shown only while an agent is dragged.
