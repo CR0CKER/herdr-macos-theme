@@ -44,13 +44,13 @@ def contrast(a, b):
 def reach(color, bg, target=MIN):
     """Moves color's lightness away from bg until it reaches target contrast."""
     r, g, b = (v / 255 for v in rgb(color))
-    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    h, lig, s = colorsys.rgb_to_hls(r, g, b)
     darker = lum(bg) > 0.5
     for _ in range(200):
-        c = hexc(tuple(v * 255 for v in colorsys.hls_to_rgb(h, l, s)))
+        c = hexc(tuple(v * 255 for v in colorsys.hls_to_rgb(h, lig, s)))
         if contrast(c, bg) >= target:
             return c
-        l = max(0.0, l - 0.005) if darker else min(1.0, l + 0.005)
+        lig = max(0.0, lig - 0.005) if darker else min(1.0, lig + 0.005)
     return c
 
 

@@ -70,7 +70,7 @@ if command -v herdr-app >/dev/null; then
     herdr-app check "$home/mods/$name" 2>&1 | grep -v '^ *WARN' | tail -1
   done
   if [ "$switch" -eq 1 ]; then
-    herdr-app do layout.switch '{"name":"macos"}' >/dev/null && echo "Switched to the macos layout"
+    herdr-app 'do' layout.switch '{"name":"macos"}' >/dev/null && echo "Switched to the macos layout"
   else
     echo "Pick the layout in Herdr: Cmd+Shift+L, or Settings (macOS)."
   fi

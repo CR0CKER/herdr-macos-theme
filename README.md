@@ -1,5 +1,10 @@
 # macOS theme for Herdr
 
+Last updated: 2026-12-01 07:45 AM CET
+
+[![CI](https://github.com/CR0CKER/herdr-macos-theme/actions/workflows/ci.yml/badge.svg)](https://github.com/CR0CKER/herdr-macos-theme/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/github/license/CR0CKER/herdr-macos-theme)](LICENSE)
+
 A native-feeling macOS look for the [Herdr](https://herdr.dev) desktop app, the terminal app
 for coding agents. It ports [sable-theme-macos](https://github.com/CR0CKER/sable-theme-macos), a
 theme for the Sable Matrix client that follows the Slack-for-Mac layout:
@@ -93,7 +98,8 @@ instead of its terminal), the theme works with it:
   `tabs-md.chat` command).
 - Chats appear in the Agents list and on the rail like other agents; a click opens the chat's tab.
   A waiting chat says under its name what it waits for ("Allow Bash?", a question).
-- A chat's Claude Code is stopped once its tab has been closed.
+- A chat's Claude Code is stopped once its tab has been closed, with a notification. Only chats
+  in a space this window shows are stopped this way: a chat elsewhere is left running.
 
 A chat's Claude Code runs without a pane, so Herdr's own lists don't see it: `tabs-md` reads each
 chat's status file in `~/.local/state/herdr-chat/` once a second and shares the list with
@@ -173,12 +179,23 @@ keys.json         Cmd+B / Cmd+Shift+B for the macOS layout
 RECIPE.md         the brief another agent can build the layout from
 preview.png       light screenshot (herdr.dev/layouts shows it); preview-dark.png, dark
 tools/            generators, base layout, screenshot helpers (macOS)
+tests/            the mods' logic, run with Node (Herdr's modules stubbed)
 upstream/         Herdr's unmodified originals of the cloned mods (0.1.18), for diffing
 reference/sable/  the Sable macOS theme CSS this was ported from
 ```
 
 Every change inside a cloned mod is marked `// Added:` or `// Changed:`; diff a clone against its
 original in `upstream/herdr-0.1.18/mods/` to see them all.
+
+## Tests
+
+```sh
+node --test tests/mods.test.mjs                       # the mods' logic (Herdr's modules stubbed)
+uvx ruff check tools                                  # the generators (ruff.toml)
+shellcheck install.sh tools/herdr-notifications.sh
+```
+
+CI runs all three on every pull request (`.github/workflows/ci.yml`).
 
 ## License
 

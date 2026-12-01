@@ -1,6 +1,6 @@
 # Changelog
 
-All on 26–27 November 2026, herdr-app 0.1.18. Newest last.
+0.1.0 to 0.6.0 on 26–27 November 2026, herdr-app 0.1.18; later sections are dated. Newest last.
 
 ## 0.1.0: first version
 - Themes `macos-light` / `macos-dark` from the Sable macOS tokens: blended to solid hex, ANSI
@@ -47,7 +47,7 @@ All on 26–27 November 2026, herdr-app 0.1.18. Newest last.
 - Sidebar header: the "Herdr" title and app icon are gone; search sits at the header's end.
 - Linux: the rail is 72 px (was 44, too narrow for the 60 px space cells).
 
-## Unreleased: ready to publish
+## Unreleased: ready to publish (27–30 November 2026)
 - Repository laid out like Herdr's config folder (`themes/`, `layouts/`, `mods/`, `keys.json` at
   the root) for herdr.dev/layouts, with `RECIPE.md`.
 - Keys apply only in the macOS layout (`layout:macos` in `keys.json`); other layouts keep Herdr's
@@ -77,3 +77,12 @@ All on 26–27 November 2026, herdr-app 0.1.18. Newest last.
   `tab-buttons.json`, so personal buttons live in their own mod and survive reinstalling the theme.
 - Tab bar buttons are icons only: Files, Changes, side panels and the extra buttons from
   `tab-buttons.json` drop their text labels (shown on hover instead), like the chat button.
+
+## 2026-12-01: audit fixes
+- A closed chat's Claude Code is stopped only when its tab is gone from a space this window shows,
+  and a notification says so; chats in other windows or on other machines are left running (H1).
+- `tabs-md` reads the chats' status without starting a process per chat, so ended chats cost next
+  to nothing in its once-a-second check (M2).
+- Tests for the mods' logic (`tests/mods.test.mjs`) and CI: those tests, ruff on `tools/`,
+  shellcheck on both scripts (M1). `install.sh` passes shellcheck (L1).
+- README: a last-updated stamp, CI and license badges, a Tests section (L3).
