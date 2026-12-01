@@ -1,0 +1,7 @@
+# Lint gate for the generators in tools/ (CI and locally: uvx ruff check tools).
+line-length = 130
+target-version = "py39"
+
+[lint]
+select = ["E", "F", "W", "B", "S"]
+ignore = ["E501"]  # long lines: the house style

@@ -1,0 +1,109 @@
+// Tests for the mods' logic (node --test tests/). The mods import Herdr's modules, which only exist
+// inside Herdr: load() reads a mod's main.js, drops its imports, defines each imported name as an
+// inert stand-in (or one from `stubs`), and exports the inner names a test asks for.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+async function load(mod, names, stubs = {}) {
+  const source = readFileSync(join(here, "..", "mods", mod, "main.js"), "utf8");
+  const imported = [...source.matchAll(/^import\s*\{([\s\S]*?)\}\s*from/gm)]
+    .flatMap((m) => m[1].split(",").map((x) => x.trim()).filter(Boolean));
+  globalThis.__stubs = stubs;
+  const head = imported.map((n) => n === "View" ? "class View {}"
+    : `const ${n} = (...a) => (globalThis.__stubs.${n} ?? (() => undefined))(...a);`).join("\n");
+  const body = source.replace(/^import[\s\S]*?from\s+"[^"]+";\s*$/gm, "");
+  const dir = mkdtempSync(join(tmpdir(), "herdr-macos-test-"));
+  const path = join(dir, "main.mjs");
+  const own = names.filter((n) => !new RegExp(`^export (function|const) ${n}\\b`, "m").test(body));
+  writeFileSync(path, `${head}\nglobalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };\n${body}\n${own.length ? `export { ${own.join(", ")} };` : ""}`);
+  try { return await import(path); } finally { rmSync(dir, { recursive: true }); }
+}
+
+// ---- tabs-md: herdr-chat's chats (audit H1, M2) ------------------------------------------------
+
+const tabs = await load("tabs-md", ["CHATS_SCRIPT", "parseChats", "chatTab", "parseButtons"]);
+
+test("a chat whose tab is in a space here is here", () => {
+  assert.equal(tabs.chatTab({ space: "s1", tab: "t1" }, [{ id: "s1", tabs: [{ id: "t1" }] }]), "here");
+});
+
+test("a chat whose space is here but whose tab is not is gone", () => {
+  assert.equal(tabs.chatTab({ space: "s1", tab: "t1" }, [{ id: "s1", tabs: [{ id: "t2" }] }]), "gone");
+});
+
+test("a chat in a space this window doesn't show is unknown, never gone", () => {
+  assert.equal(tabs.chatTab({ space: "other", tab: "t1" }, [{ id: "s1", tabs: [] }]), "unknown");
+  assert.equal(tabs.chatTab({ tab: "t1" }, [{ id: "s1", tabs: [] }]), "unknown");
+  assert.equal(tabs.chatTab({ space: "s1", tab: "t1" }, []), "unknown");
+});
+
+test("a chat moved to another space here is still here", () => {
+  assert.equal(tabs.chatTab({ space: "s1", tab: "t1" }, [{ id: "s1", tabs: [] }, { id: "s2", tabs: [{ id: "t1" }] }]), "here");
+});
+
+test("parseChats reads meta and status, skipping what doesn't parse", () => {
+  const out = tabs.parseChats('{"tab":"t1"}\t{"state":"idle","pid":1}\nnot json\tx\n\n');
+  assert.deepEqual(out, [{ meta: { tab: "t1" }, status: { state: "idle", pid: 1 } }]);
+});
+
+test("the chats script lists live bridges only, without a process per chat", () => {
+  const root = mkdtempSync(join(tmpdir(), "herdr-chat-state-"));
+  try {
+    const chat = (name, status, meta = { session: name, tab: `t-${name}` }) => {
+      mkdirSync(join(root, name));
+      writeFileSync(join(root, name, "meta.json"), JSON.stringify(meta));
+      // As the bridge writes it: json.dump, one line, ": " between key and value.
+      writeFileSync(join(root, name, "status.json"), JSON.stringify(status).replace(/":/g, '": '));
+    };
+    const dead = spawnSync("sh", ["-c", "exit 0"]).pid; // finished: its pid no longer runs
+    chat("live", { state: "idle", pid: process.pid, at: 1 });
+    chat("dead", { state: "ended", pid: dead, at: 1 });
+    chat("nopid", { state: "idle", at: 1 });
+    mkdirSync(join(root, "empty"));
+    const out = execFileSync("sh", ["-c", tabs.CHATS_SCRIPT, "sh", root], { encoding: "utf8" });
+    assert.deepEqual(tabs.parseChats(out).map((c) => c.meta.session), ["live"]);
+    assert.equal(tabs.parseChats(out)[0].status.pid, process.pid);
+  } finally {
+    rmSync(root, { recursive: true });
+  }
+});
+
+test("the chats script finds nothing in a missing folder", () => {
+  const out = execFileSync("sh", ["-c", tabs.CHATS_SCRIPT, "sh", "/nonexistent/herdr-chat"], { encoding: "utf8" });
+  assert.deepEqual(tabs.parseChats(out), []);
+});
+
+test("tab buttons need a mod name; anything else reads as none", () => {
+  assert.deepEqual(tabs.parseButtons('[{"mod":"files"},{"mod":""},{"x":1},null]'), [{ mod: "files" }]);
+  assert.deepEqual(tabs.parseButtons("{not json"), []);
+  assert.deepEqual(tabs.parseButtons(null), []);
+});
+
+// ---- toast-md: the shell line a notification click runs ---------------------------------------
+
+const toast = await load("toast-md", ["quote"]);
+
+test("quote makes any text one literal shell word", () => {
+  for (const s of ["plain", "it's", "$(touch /tmp/x) `id` ; rm -rf ~", "'''", "a\nb", ""]) {
+    assert.equal(execFileSync("sh", ["-c", `printf %s ${toast.quote(s)}`], { encoding: "utf8" }), s);
+  }
+});
+
+// ---- files-md: sorting and dates ---------------------------------------------------------------
+
+const files = await load("files-md", ["sortEntries", "shortDate"]);
+
+test("a date today shows its time, this year its day, else its year", () => {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9, 5);
+  assert.equal(files.shortDate(today.getTime() / 1000), "09:05");
+  assert.equal(files.shortDate(new Date(2001, 0, 2).getTime() / 1000), "2001");
+  assert.equal(files.shortDate(0), "");
+});

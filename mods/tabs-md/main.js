@@ -1,7 +1,35 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle, Popup } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand, checking, props, setShared, focused, appHome, readTextFile, watchFolder, exec, home, hc } from "herdr";
+import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand, checking, props, setShared, focused, appHome, readTextFile, watchFolder, exec, home, hc, notify } from "herdr";
 
+
+// Added: herdr-chat's chats, one line per chat whose bridge runs: "<meta.json>\t<status.json>". Pure sh
+// (read, parameter expansion, the kill builtin): no process per chat, so ended chats, which pile
+// up in the folder, cost next to nothing each second (audit M2). Both files are one JSON line.
+const CHATS_SCRIPT = 'k=\'"pid": \'; for d in "$1"/*/; do [ -f "$d/meta.json" ] && [ -f "$d/status.json" ] || continue; ' +
+  'IFS= read -r st < "$d/status.json" || [ -n "$st" ] || continue; ' +
+  'pid=${st#*"$k"}; [ "$pid" = "$st" ] && continue; pid=${pid%%[!0-9]*}; ' +
+  '[ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || continue; ' +
+  'IFS= read -r m < "$d/meta.json" || [ -n "$m" ] || continue; ' +
+  'printf \'%s\\t%s\\n\' "$m" "$st"; done';
+
+// Added: the chats CHATS_SCRIPT printed, as { meta, status }; lines that don't parse are left out.
+export function parseChats(stdout) {
+  const out = [];
+  for (const line of String(stdout ?? "").split("\n")) {
+    const [metaText, statusText] = line.split("\t");
+    try { out.push({ meta: JSON.parse(metaText), status: JSON.parse(statusText) }); } catch { /* not a chat */ }
+  }
+  return out;
+}
+
+// Added: whether a chat's tab is "here", "gone" or "unknown" in `list` (spaces()). Gone only when its
+// space is one this window has and no space here holds the tab: a chat in a space this window
+// doesn't show (another window, another machine) is unknown, and its bridge is left alone (audit H1).
+export function chatTab(meta, list) {
+  if ((list ?? []).some(sp => (sp.tabs ?? []).some(tb => tb.id === meta?.tab))) return "here";
+  return meta?.space && (list ?? []).some(sp => sp.id === meta.space) ? "gone" : "unknown";
+}
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -234,27 +262,26 @@ export default class Tabs extends View {
   // write status.json; this bar (always on screen) reads them once a second, keeps the live ones
   // (bridge process running, the chat not switched to the terminal), turns "done" into "idle" once
   // the chat's tab has been shown since (as Herdr does for agents), and shares the list as
-  // "herdr-chat.chats" for agents-md and spaces-md. A chat whose tab has been gone for three checks
-  // has its bridge stopped (closing a tab doesn't end a terminal outside it).
+  // "herdr-chat.chats" for agents-md and spaces-md. A chat whose tab has been gone from its space
+  // for three checks has its bridge stopped (closing a tab doesn't end a terminal outside it), with
+  // a notification; a chat in a space this window doesn't show is left alone (see chatTab).
   async pollChats(cx) {
-    const script = 'for d in "$1"/*/; do [ -f "$d/meta.json" ] && [ -f "$d/status.json" ] || continue; ' +
-      'pid=$(sed -n \'s/.*"pid": *\\([0-9]*\\).*/\\1/p\' "$d/status.json"); a=0; [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && a=1; ' +
-      'printf \'%s\\t%s\\t%s\\n\' "$a" "$(tr -d \'\\n\' < "$d/meta.json")" "$(tr -d \'\\n\' < "$d/status.json")"; done';
     let r;
-    try { r = await exec("sh", ["-c", script, "sh", `${home()}/.local/state/herdr-chat`]); } catch { return; }
+    try { r = await exec("sh", ["-c", CHATS_SCRIPT, "sh", `${home()}/.local/state/herdr-chat`]); } catch { return; }
     this.chatSeen ??= {};
     this.chatGone ??= {};
     const shownTab = spaces().find(s => s.active)?.tabs?.find(tb => tb.active)?.id;
     const chats = [];
-    for (const line of (r.stdout ?? "").split("\n")) {
-      const [alive, metaText, statusText] = line.split("\t");
-      if (alive !== "1") continue;
-      let meta, status;
-      try { meta = JSON.parse(metaText); status = JSON.parse(statusText); } catch { continue; }
-      if (!meta?.tab || meta.mode === "terminal" || status.state === "ended") continue;
-      if (!spaces().some(sp => (sp.tabs ?? []).some(tb => tb.id === meta.tab))) {
+    for (const { meta, status } of parseChats(r.stdout)) {
+      if (!meta?.tab || meta.mode === "terminal" || status?.state === "ended") continue;
+      const where = chatTab(meta, spaces());
+      if (where === "unknown") continue;
+      if (where === "gone") {
         this.chatGone[meta.session] = (this.chatGone[meta.session] ?? 0) + 1;
-        if (this.chatGone[meta.session] === 3 && meta.bridge) hc(["kill", meta.bridge]).catch(() => {});
+        if (this.chatGone[meta.session] === 3 && meta.bridge) {
+          hc(["kill", meta.bridge]).catch(() => {});
+          notify({ title: "Chat ended", body: `${status.title || "A chat"}: its tab was closed, so its Claude Code was stopped.`, level: "info" });
+        }
         continue;
       }
       delete this.chatGone[meta.session];
