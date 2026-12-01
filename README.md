@@ -1,6 +1,6 @@
 # macOS theme for Herdr
 
-Last updated: 2026-12-01 07:45 AM CET
+Last updated: 2026-12-01 12:11 PM CET
 
 [![CI](https://github.com/CR0CKER/herdr-macos-theme/actions/workflows/ci.yml/badge.svg)](https://github.com/CR0CKER/herdr-macos-theme/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/github/license/CR0CKER/herdr-macos-theme)](LICENSE)
@@ -48,6 +48,8 @@ It's one layout, **macOS**, with a light and a dark theme (`macos-light`, `macos
   first, folders and files together, each row showing its date), and back.
 - The **eye** button next to it hides or shows dot files (`.git`, `.claude`, …).
 - Both choices are remembered.
+- **Drag** a file or folder out of the list onto a terminal (Herdr types its path) or onto a
+  [herdr-chat](https://github.com/CR0CKER/herdr-chat) chat (an @ reference in the message).
 
 ## Reordering tabs
 

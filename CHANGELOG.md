@@ -86,3 +86,7 @@
 - Tests for the mods' logic (`tests/mods.test.mjs`) and CI: those tests, ruff on `tools/`,
   shellcheck on both scripts (M1). `install.sh` passes shellcheck (L1).
 - README: a last-updated stamp, CI and license badges, a Tests section (L3).
+
+## 2026-12-01: drag files from the Files panel
+- Files and folders drag out of the Files panel (`files-md`): onto a terminal (Herdr types the path)
+  or onto a herdr-chat chat (an @ reference; needs herdr-chat from 2026-12-01).
