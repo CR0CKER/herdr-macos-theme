@@ -31,6 +31,8 @@ export default class NewMenu extends View {
     this.handle.focus();
     // Added: "Chat with Claude" when the herdr-chat mod is installed (github.com/CR0CKER/herdr-chat).
     readTextFile(`${appHome()}/mods/herdr-chat/mod.json`).then(t => { if (t) { this.chat = true; cx.notify(); } }).catch(() => {});
+    // Added: "Chat with Gemini" when herdr-chat's Gemini launcher is installed (herdr-chat 2026-12-02).
+    readTextFile(`${appHome()}/mods/herdr-chat-gemini/mod.json`).then(t => { if (t) { this.gemini = true; cx.notify(); } }).catch(() => {});
     cx.spawn(async cx => {
       try {
         this.agents = await knownAgents({ on: machine });
@@ -52,8 +54,13 @@ export default class NewMenu extends View {
     const space = spaces().find(s => s.active);
     const installed = this.agents.filter(a => a.installed);
     const choices = this.failed ? installed : [...installed, ...this.agents.filter(a => !a.installed).slice(0, 2)];
-    // Changed: one row taller (522, was 491) when the chat row shows.
-    return v_flex().min_h(0).w_full().h(Math.min(522, 167 + (this.chat ? 31 : 0) + Math.max(1, choices.length + (this.failed ? 1 : 0)) * 31)).bg(t.popover).p(5).text_size(12.8)
+    // Changed: a row taller per chat row shown (Claude, Gemini; at most 553, was 491).
+    const chatRows = (this.chat ? 1 : 0) + (this.gemini ? 1 : 0);
+    // Antigravity's own icon from Herdr's program table when it lists agy, else a plain sparkle.
+    const agy = this.agents.find(a => a.key === "antigravity" || a.key === "agy");
+    const geminiIcon = agy?.icon ? (agy.tint ? svg(agy.icon).size(14).text_color(t.foreground) : image(agy.icon).size(14))
+      : svg("mods/new-menu-md/sparkle.svg").size(14).text_color(t.foreground);
+    return v_flex().min_h(0).w_full().h(Math.min(491 + 31 * chatRows, 167 + 31 * chatRows + Math.max(1, choices.length + (this.failed ? 1 : 0)) * 31)).bg(t.popover).p(5).text_size(12.8)
       .id("new-menu").track_focus(this.handle)
       .on_key_down((e) => {
         if (e.modifiers.control || e.modifiers.platform || e.modifiers.alt) return;
@@ -65,6 +72,8 @@ export default class NewMenu extends View {
       .child(this.row("terminal", svg("icons/shell.svg").size(14), "Terminal", () => run("tab.new", { space: space?.id }), shortcut("tab.new")))
       // Added: a chat with Claude Code (herdr-chat) in the shown space.
       .when(Boolean(this.chat), el => el.child(this.row("chat", image("mods/spaces-md/icons/claude.svg").size(14), "Chat with Claude", () => run("mod.open", { name: "herdr-chat" }), shortcut("mod.open:herdr-chat"))))
+      // Added: a chat with Gemini (herdr-chat with Google's Antigravity CLI) in the shown space.
+      .when(Boolean(this.gemini), el => el.child(this.row("chat-gemini", geminiIcon, "Chat with Gemini", () => run("mod.open", { name: "herdr-chat-gemini" }), shortcut("mod.open:herdr-chat-gemini"))))
       .child(div().px(9).pt(8).pb(4).text_size(11).text_color(t.dim).child("Start an agent"))
       .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar()
         .children(choices.map((a, i) => this.row(a.key, a.tint ? svg(a.icon).size(14).text_color(t.foreground) : image(a.icon).size(14), a.name,

@@ -1,6 +1,6 @@
 # macOS theme for Herdr
 
-Last updated: 2026-12-02 02:38 PM CET
+Last updated: 2026-12-02 03:19 PM CET
 
 [![CI](https://github.com/CR0CKER/herdr-macos-theme/actions/workflows/ci.yml/badge.svg)](https://github.com/CR0CKER/herdr-macos-theme/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/github/license/CR0CKER/herdr-macos-theme)](LICENSE)
@@ -94,7 +94,8 @@ label, when there is no tooltip) shows on hover. A button without an icon shows 
 With the [herdr-chat](https://github.com/CR0CKER/herdr-chat) mod installed (Claude Code as a chat
 instead of its terminal), the theme works with it:
 
-- **Chat with Claude** in the tab bar's **+** menu (`new-menu-md`, a copy of Herdr's `new-menu`).
+- **Chat with Claude** in the tab bar's **+** menu (`new-menu-md`, a copy of Herdr's `new-menu`), and
+  **Chat with Gemini** when herdr-chat's Gemini launcher is installed (herdr-chat from 2026-12-02).
 - Chat tabs show Claude's icon and the chat's status (spinner, or a dot while it waits or is done).
 - A **chat button** in the tab bar switches a Claude Code or Antigravity (`agy`) tab between chat and terminal (also the
   `tabs-md.chat` command).
