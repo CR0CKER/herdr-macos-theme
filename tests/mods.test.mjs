@@ -28,7 +28,7 @@ async function load(mod, names, stubs = {}) {
 
 // ---- tabs-md: herdr-chat's chats (audit H1, M2) ------------------------------------------------
 
-const tabs = await load("tabs-md", ["CHATS_SCRIPT", "parseChats", "chatTab", "parseButtons"]);
+const tabs = await load("tabs-md", ["CHATS_SCRIPT", "parseChats", "chatTab", "parseButtons", "switchable"]);
 
 test("a chat whose tab is in a space here is here", () => {
   assert.equal(tabs.chatTab({ space: "s1", tab: "t1" }, [{ id: "s1", tabs: [{ id: "t1" }] }]), "here");
@@ -78,6 +78,18 @@ test("the chats script lists live bridges only, without a process per chat", () 
 test("the chats script finds nothing in a missing folder", () => {
   const out = execFileSync("sh", ["-c", tabs.CHATS_SCRIPT, "sh", "/nonexistent/herdr-chat"], { encoding: "utf8" });
   assert.deepEqual(tabs.parseChats(out), []);
+});
+
+test("the chat switch shows on chats and on Claude Code and agy tabs, not on plain shells", () => {
+  const sw = tabs.switchable;
+  assert.equal(sw([{ mod: "herdr-chat", terminal: null }]), "chat");
+  assert.equal(sw([{ terminal: "t1", app: "claude-code", program: { key: "claude" } }]), "terminal");
+  // Antigravity's terminal app (agy): herdr-chat switches it to a Gemini chat (2026-12-02).
+  assert.equal(sw([{ terminal: "t1", app: "antigravity", program: { key: "shell" } }]), "terminal");
+  assert.equal(sw([{ terminal: "t1", app: null, program: { key: "antigravity" } }]), "terminal");
+  assert.equal(sw([{ terminal: "t1", app: null, program: { key: "program", name: "agy" } }]), "terminal");
+  assert.equal(sw([{ terminal: "t1", app: null, program: { key: "shell" } }]), null);
+  assert.equal(sw([]), null);
 });
 
 test("tab buttons need a mod name; anything else reads as none", () => {
