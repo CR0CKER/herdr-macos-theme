@@ -163,6 +163,16 @@ function ensurePanels(entries, tried) {
   if (added) run("layout.set", { layout: tree });
 }
 
+// Added: what the chat switch does for a tab's panes: "chat" (a herdr-chat chat, to its terminal
+// app), "terminal" (Claude Code's or Antigravity's terminal app, agy: to a chat; needs herdr-chat
+// from 2026-12-02 for agy) or null (nothing to switch).
+function switchable(inTab) {
+  if (inTab.some(x => x.mod === "herdr-chat")) return "chat";
+  const agent = (x) => x.terminal && (x.app === "claude-code" || x.program?.key === "claude"
+    || x.app === "antigravity" || x.program?.key === "antigravity" || x.program?.name === "agy");
+  return inTab.some(agent) ? "terminal" : null;
+}
+
 function parseButtons(text) {
   try {
     const list = JSON.parse(text ?? "[]");
@@ -497,13 +507,13 @@ export default class Tabs extends View {
         .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })
         .children(shown.map(item)))
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu-md", kind: "popup", width: 250, height: 512 }))) // Changed: new-menu-md
-      // Added: chat / terminal switch for a Claude Code tab (with herdr-chat installed): filled while it's a chat.
+      // Added: chat / terminal switch for a Claude Code or agy tab (with herdr-chat installed): filled while it's a chat.
       .when(Boolean(this.chatInstalled) && Boolean(space), el => {
         const current = (space.tabs ?? []).find(tb => tb.active)?.id;
         const inTab = panes().filter(x => x.tab === current);
-        const isChat = inTab.some(x => x.mod === "herdr-chat");
-        const isClaude = inTab.some(x => x.terminal && (x.app === "claude-code" || x.program?.key === "claude"));
-        if (!isChat && !isClaude) return el;
+        const kind = switchable(inTab);
+        if (!kind) return el;
+        const isChat = kind === "chat";
         return el.child(div().id("chat-switch").size(26).flex_none().flex().items_center().justify_center().rounded(6)
           .bg(isChat ? t.selected : t.hover + "00").text_color(isChat ? t.foreground : t.dim)
           .hover(s => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", stop)

@@ -95,3 +95,8 @@
 - A herdr-chat tab dropped on a space (or on "New space") moves there. The move only handled
   terminal panes (park, then keep), and a chat tab has none, so the drop did nothing. spaces-md
   now asks herdr-chat to move it (overlay `{move, to}`); needs herdr-chat from 2026-12-01 on.
+
+## 2026-12-02: the chat button on agy tabs
+- The tab bar's chat/terminal button shows on tabs running Antigravity's terminal app (`agy`) too,
+  which herdr-chat switches to a Gemini chat on the same conversation (needs herdr-chat from
+  2026-12-02 on). Its test is in `tests/mods.test.mjs`.
