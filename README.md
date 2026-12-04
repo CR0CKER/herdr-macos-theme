@@ -48,6 +48,9 @@ It's one layout, **macOS**, with a light and a dark theme (`macos-light`, `macos
   first, folders and files together, each row showing its date), and back.
 - The **eye** button next to it hides or shows dot files (`.git`, `.claude`, …).
 - Both choices are remembered.
+- **Click** a file to open it in its default app; **⌥-click** to preview it in the panel instead
+  (files on another machine always preview). On macOS, `open-with.json` in Herdr's folder can
+  name another app per file type by bundle id, e.g. `{"md": "com.example.editor"}`.
 - **Drag** a file or folder out of the list onto a terminal (Herdr types its path) or onto a
   [herdr-chat](https://github.com/CR0CKER/herdr-chat) chat (an @ reference in the message).
 

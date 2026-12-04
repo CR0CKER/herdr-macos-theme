@@ -103,3 +103,11 @@
 - "Chat with Gemini" in the **+** menu (`new-menu-md`) when herdr-chat's `herdr-chat-gemini` launcher
   is installed, with its shortcut (Shift+Cmd+G); its icon is agy's from Herdr's program table when
   listed, else a plain sparkle.
+
+## 2026-12-04: files open in their app
+- A click on a file in the Files panel (`files-md`) opens it in its default app (`open`,
+  `xdg-open`, `start`); ⌥-click previews it in the panel as before, as do remote files and any
+  the opener refuses.
+- On macOS, `~/.config/herdr-app/open-with.json` can name an app per file type
+  (`{"md": "<bundle id>"}`), so another tool can claim a type for the panel without changing the
+  system default. A missing file, an unknown type or a malformed entry means the default app.
