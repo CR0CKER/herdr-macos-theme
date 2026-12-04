@@ -110,7 +110,18 @@ test("quote makes any text one literal shell word", () => {
 
 // ---- files-md: sorting and dates ---------------------------------------------------------------
 
-const files = await load("files-md", ["sortEntries", "shortDate"]);
+const files = await load("files-md", ["sortEntries", "shortDate", "openWithApp"]);
+
+test("open-with.json picks an app by file type, and anything doubtful means the default app", () => {
+  const cfg = JSON.stringify({ md: "com.example.editor", txt: "x; rm -rf ~", pdf: 5 });
+  assert.equal(files.openWithApp(cfg, "notes/Plan.MD"), "com.example.editor");
+  assert.equal(files.openWithApp(cfg, "a.md.d/README"), null);
+  assert.equal(files.openWithApp(cfg, "a.txt"), null);
+  assert.equal(files.openWithApp(cfg, "a.pdf"), null);
+  assert.equal(files.openWithApp(cfg, "a.constructor"), null);
+  assert.equal(files.openWithApp("not json", "a.md"), null);
+  assert.equal(files.openWithApp(null, "a.md"), null);
+});
 
 test("a date today shows its time, this year its day, else its year", () => {
   const now = new Date();

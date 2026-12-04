@@ -30,7 +30,7 @@ function scroller(view, key, handle, t) {
     .bg(`${String(t.foreground ?? "#000000").slice(0, 7)}73`)
     .opacity(shown ? 1 : 0).transition("opacity", shown ? SCROLLER.fadeIn : SCROLLER.fadeOut);
 }
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, shared, setShared, layout } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, appHome, watchFolder, theme, settings, window, shared, setShared, layout } from "herdr";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -110,6 +110,17 @@ function findNode(node, id) {
 }
 
 // A row's date: the time today, the day this year, else the year.
+// Added: an optional app per file type, from open-with.json in Herdr's folder, e.g.
+// {"md": "com.example.editor"} (macOS bundle ids). No file, no entry or a bad one: the default app.
+function openWithApp(json, path) {
+  const name = path.split("/").pop(), ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
+  if (!ext || !json) return null;
+  try {
+    const id = JSON.parse(json)?.[ext];
+    return typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9.-]*$/.test(id) ? id : null;
+  } catch { return null; }
+}
+
 function shortDate(seconds) {
   if (!seconds) return "";
   const d = new Date(seconds * 1000), now = new Date();
@@ -324,6 +335,27 @@ export default class Files extends View {
     cx.notify();
   }
 
+  // Added: hands a local file to the OS opener (open on macOS, xdg-open on Linux, start on Windows),
+  // or on macOS to the app open-with.json names for its type. Remote files, and any the opener
+  // refuses, fall back to the built-in preview.
+  openExternally(path, cx) {
+    const root = this.root, on = this.on;
+    if (on || !root) return this.show(path, cx);
+    const abs = `${root}/${path}`;
+    const opener = () => /^[A-Za-z]:/.test(root)
+      ? exec("cmd", ["/c", "start", "", abs.replace(/\//g, "\\")], { timeout: 10000 })
+      : exec("sh", ["-c", 'if command -v xdg-open >/dev/null 2>&1; then exec xdg-open "$1"; else exec open "$1"; fi', "files", abs], { timeout: 10000 });
+    cx.spawn(async cx => {
+      let r = null;
+      if (window()?.platform === "macos") {
+        const app = openWithApp(await readTextFile(`${appHome()}/open-with.json`).catch(() => null), path);
+        if (app) r = await exec("open", ["-b", app, "--", abs], { timeout: 10000 }).catch(() => null);
+      }
+      if (r?.code !== 0) r = await opener().catch(() => null);
+      if (r?.code !== 0) { this.show(path, cx); cx.notify(); }
+    });
+  }
+
   show(path, cx) {
     this.code?.release(); this.code = null; this.file = path; this.fileError = null;
     if (!path || !cx) return;
@@ -355,7 +387,9 @@ export default class Files extends View {
         // and the chat takes a release over it as the drop. A click (released on the row) clears it.
         .drag_paths([`${this.root}/${path}`], { on: this.on ?? null })
         .on_mouse_down("left", () => setShared("herdr-chat.panel-drag", { paths: [`${this.root}/${path}`], on: this.on ?? null, at: Date.now() }))
-        .on_click((_e, cx) => { setShared("herdr-chat.panel-drag", null); entry.dir ? this.toggle(path, cx) : this.show(path, cx); })
+        // Changed: a file opens in the OS's default app for its type (Typora for .md, say); ⌥-click
+        // previews it here instead, as do files on another machine.
+        .on_click((e, cx) => { setShared("herdr-chat.panel-drag", null); entry.dir ? this.toggle(path, cx) : e?.modifiers?.alt ? this.show(path, cx) : this.openExternally(path, cx); })
         .child(entry.dir ? svg(`mods/files-md/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
         .child(svg(`mods/files-md/${entry.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
         .child(div().flex_1().min_w(0).truncate().child(entry.name))
