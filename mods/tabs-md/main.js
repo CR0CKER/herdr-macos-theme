@@ -23,6 +23,15 @@ export function parseChats(stdout) {
   return out;
 }
 
+// Added: the chats whose finished turn was seen, as saved by pollChats; anything unreadable is none.
+const SEEN_KEY = "chatSeen";
+function readSeen() {
+  try {
+    const v = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch { return {}; }
+}
+
 // Added: whether a chat's tab is "here", "gone" or "unknown" in `list` (spaces()). Gone only when its
 // space is one this window has and no space here holds the tab: a chat in a space this window
 // doesn't show (another window, another machine) is unknown, and its bridge is left alone (audit H1).
@@ -309,14 +318,18 @@ export default class Tabs extends View {
   // "herdr-chat.chats" for agents-md and spaces-md. A chat whose tab has been gone from its space
   // for three checks has its bridge stopped (closing a tab doesn't end a terminal outside it), with
   // a notification; a chat in a space this window doesn't show is left alone (see chatTab).
+  // Which chats' finished turns were seen is kept in localStorage ("chatSeen": session → the turn's
+  // `at`), as Herdr keeps its own agents' in view.json: in memory alone, every reload of this mod
+  // (a Herdr restart, a mod update) put each live chat whose last turn had finished back under Done.
   async pollChats(cx) {
     let r;
     try { r = await exec("sh", ["-c", CHATS_SCRIPT, "sh", `${home()}/.local/state/herdr-chat`]); } catch { return; }
-    this.chatSeen ??= {};
+    this.chatSeen ??= readSeen();
     this.chatGone ??= {};
     const shownTab = spaces().find(s => s.active)?.tabs?.find(tb => tb.active)?.id;
-    const chats = [];
+    const chats = [], live = new Set(), seenBefore = JSON.stringify(this.chatSeen);
     for (const { meta, status } of parseChats(r.stdout)) {
+      if (meta?.session) live.add(meta.session);
       if (!meta?.tab || meta.mode === "terminal" || status?.state === "ended") continue;
       const where = chatTab(meta, spaces());
       if (where === "unknown") continue;
@@ -335,6 +348,18 @@ export default class Tabs extends View {
       // msg: what a waiting chat waits for ("Allow Bash?", a question), for the Agents list.
       chats.push({ session: meta.session, tab: meta.tab, space: meta.space, status: st, kind: status.kind, title: status.title,
         msg: st === "blocked" ? status.msg ?? null : null, at: status.at });
+    }
+    // Chats whose bridge has stopped drop out of the record after ten checks without them (one
+    // missed read, as a status file is rewritten, mustn't put a chat back under Done), so the
+    // record can't grow without end.
+    this.chatMissing ??= {};
+    for (const session of Object.keys(this.chatSeen)) {
+      if (live.has(session)) { delete this.chatMissing[session]; continue; }
+      this.chatMissing[session] = (this.chatMissing[session] ?? 0) + 1;
+      if (this.chatMissing[session] >= 10) { delete this.chatSeen[session]; delete this.chatMissing[session]; }
+    }
+    if (JSON.stringify(this.chatSeen) !== seenBefore) {
+      try { localStorage.setItem(SEEN_KEY, JSON.stringify(this.chatSeen)); } catch { /* kept in memory */ }
     }
     const text = JSON.stringify(chats);
     if (text !== this.chatsText) { this.chatsText = text; setShared("herdr-chat.chats", chats); cx.notify(); }
