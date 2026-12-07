@@ -49,6 +49,12 @@ agents under them.
   start. A click mid-slide reverses it; an in-between width is never remembered.
 - **Cmd+Shift+B** hides the sidebar completely (Herdr's `layout.toggle`). Both keys apply only in
   this layout.
+- **Cmd+/ (status bar):** `tabs-md.statusbar` (also a palette entry in `tabs-md/mod.json`; the command
+  lives in tabs-md because Herdr delivers mod commands to shown copies only). The `status` block
+  resizes 28 → 1px over 180ms (12 steps, ease-out cubic), then hides and is reset to 28px; showing
+  runs the other way. Shared `status.slide` {id, show, until}: status-md fades its text with it
+  (native opacity transition, 180ms) inside a clipping frame, so the text rides down rather than
+  squashing. A press mid-slide reverses from where it is. The sidebar column doesn't move.
 - **Rail:** clicking a badge selects the space, clicking an icon focuses the agent. The active
   agent's bar slides along the line (220ms) when focus moves within a space; across spaces it fades
   out and back in. Resting on a badge or icon for 600ms shows a card to its right (250px, 10px
