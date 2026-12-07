@@ -118,6 +118,39 @@ function slidePanel(show, child, cx) {
   }
 }
 
+// Added: View ▸ Status Bar, as in Finder and codraft (⌘/, and "Show or Hide Status Bar" in the
+// palette). The status row under the card closes over SLIDE_MS with the same easing, the card's
+// foot following it down to the window's edge, then the block is hidden (Herdr remembers that
+// across restarts); showing it runs the other way. The sidebar is a column of its own, so it
+// doesn't move. The command lives here, not in status-md: Herdr only delivers a mod command to a
+// copy that's shown, and the hidden status bar isn't. Shared "status.slide" {id, show, until}
+// stays after the slide (status-md fades its text by `show`) and lets a key press mid-slide turn
+// it around from where it is.
+const STATUS_PX = 28, STATUS_MIN = 1; // the layout's height; a sliver, so the final hide shows no jump
+export function statusTarget(node, slide, now = Date.now()) {
+  const mid = Boolean(slide) && typeof slide.until === "number" && now < slide.until;
+  const showing = mid ? slide.show : !node.hidden;
+  return { show: !showing, from: node.hidden ? STATUS_MIN : (node.size?.px ?? STATUS_PX) };
+}
+function toggleStatusBar(cx) {
+  const node = find(layout(), "status");
+  if (!node) return;
+  const { show, from } = statusTarget(node, shared("status.slide"));
+  const to = show ? STATUS_PX : STATUS_MIN;
+  const id = `${Date.now()}-${Math.random()}`;
+  setShared("status.slide", { id, show, until: Date.now() + SLIDE_MS + 60 });
+  if (node.hidden) { run("layout.resize", { id: "status", px: STATUS_MIN }); run("layout.show", { id: "status" }); }
+  for (let i = 1; i <= SLIDE_STEPS; i++) {
+    const p = i / SLIDE_STEPS, eased = 1 - Math.pow(1 - p, 3);
+    const px = Math.round(from + (to - from) * eased);
+    cx.timer.after(Math.round(SLIDE_MS * p), () => {
+      if (shared("status.slide")?.id !== id) return; // a newer press took over
+      run("layout.resize", { id: "status", px });
+      if (i === SLIDE_STEPS && !show) { run("layout.hide", { id: "status" }); run("layout.resize", { id: "status", px: STATUS_PX }); }
+    });
+  }
+}
+
 // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
 
@@ -244,6 +277,7 @@ export default class Tabs extends View {
         const command = await nextCommand();
         if (command === "sidebar") toggleSidebar(cx);
         else if (command === "chat") chatSwitch(); // Added
+        else if (command === "statusbar") toggleStatusBar(cx); // Added
       }
     });
     // Added: herdr-chat support when it's installed (the chat toggle, chats' status).

@@ -1,6 +1,7 @@
 {
   "layout:macos": {
     "cmd-b": "tabs-md.sidebar",
-    "cmd-shift-b": "layout.toggle:sidebar"
+    "cmd-shift-b": "layout.toggle:sidebar",
+    "cmd-/": "tabs-md.statusbar"
   }
 }
