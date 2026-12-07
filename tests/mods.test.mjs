@@ -168,3 +168,54 @@ test("the status bar's text fades only while it's hiding or hidden", () => {
   assert.equal(statusFade.statusFaded({ show: true }), false);
   assert.equal(statusFade.statusFaded(null), false);
 });
+
+// ---- tabs-md: a finished chat already looked at stays idle after a reload ---------------------------
+// The "seen" record lived only in memory, so each reload of tabs-md (Herdr restarts, a mod update)
+// put every live chat whose last turn had finished back under Done (2026-12-07).
+
+test("a chat seen as done stays idle when the tab bar starts again", async () => {
+  const store = new Map();
+  const saved = globalThis.localStorage;
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  try {
+    let shown = "t1";
+    const line = `${JSON.stringify({ session: "s1", tab: "t1", space: "sp" })}\t${JSON.stringify({ state: "done", at: 100 })}\n`;
+    const shared = {};
+    const stubs = {
+      exec: async () => ({ stdout: line }),
+      home: () => "/h",
+      spaces: () => [{ id: "sp", active: true, tabs: [{ id: "t1", active: shown === "t1" }, { id: "t2", active: shown === "t2" }] }],
+      setShared: (k, v) => { shared[k] = v; },
+    };
+    const { default: Tabs } = await load("tabs-md", [], stubs);
+    const cx = { notify() {} };
+    await new Tabs().pollChats(cx); // its tab is shown: seen
+    assert.equal(shared["herdr-chat.chats"][0].status, "idle");
+    shown = "t2";
+    await new Tabs().pollChats(cx); // a fresh copy, as after a reload, with another tab shown
+    assert.equal(shared["herdr-chat.chats"][0].status, "idle");
+  } finally { globalThis.localStorage = saved; }
+});
+
+test("a chat missing from one check keeps its seen record; ten checks without it drop it", async () => {
+  const store = new Map();
+  const saved = globalThis.localStorage;
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  try {
+    let out = `${JSON.stringify({ session: "s1", tab: "t1", space: "sp" })}\t${JSON.stringify({ state: "done", at: 100 })}\n`;
+    const line = out;
+    const stubs = {
+      exec: async () => ({ stdout: out }), home: () => "/h", setShared() {},
+      spaces: () => [{ id: "sp", active: true, tabs: [{ id: "t1", active: true }] }],
+    };
+    const { default: Tabs } = await load("tabs-md", [], stubs);
+    const bar = new Tabs(), cx = { notify() {} };
+    await bar.pollChats(cx);
+    out = "";
+    await bar.pollChats(cx);
+    assert.deepEqual(JSON.parse(store.get("chatSeen")), { s1: 100 });
+    for (let i = 0; i < 9; i++) await bar.pollChats(cx);
+    assert.deepEqual(JSON.parse(store.get("chatSeen")), {});
+    out = line;
+  } finally { globalThis.localStorage = saved; }
+});
