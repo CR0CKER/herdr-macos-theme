@@ -160,6 +160,9 @@ function toggleStatusBar(cx) {
   }
 }
 
+// Added: how far the tab bar's row and hairline end above the block's foot on the card (macOS).
+const SURFACE_LIFT = 2;
+
 // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
 
@@ -513,7 +516,12 @@ export default class Tabs extends View {
         }).child(svg(icon).size(14));
     };
     // On the card (props.surface) the bar has no fill of its own, so the card's rounded corners show.
-    return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().when(!props()?.surface, el => el.bg(bar)).border_b(1).border_color(t.border)
+    // Changed: on the card (the macOS layouts) the row, hairline included, ends 2pt above the block
+    // (SURFACE_LIFT, the wrapper at the end), so the tab labels and icons centre on the window buttons'
+    // line, as the sidebar header's icons do, and the tabs sit midway between the card's top edge
+    // and the hairline (5pt each side; measured on a 2x capture).
+    const row = h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().when(!props()?.surface, el => el.bg(bar))
+      .border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
       .relative() // Added: the drag ghost's spot is placed against the bar
       .when(Boolean(this.ghostAt && shared("agent.drag")), (el) => el.child(dragGhost(t, this.ghostAt, shared("agent.drag"), shared("agent.dropTarget"))))
@@ -599,5 +607,6 @@ export default class Tabs extends View {
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-md/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs-md/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/tabs-md/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
+    return props()?.surface ? div().size_full().pb(SURFACE_LIFT).child(row) : row;
   }
 }

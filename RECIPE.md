@@ -14,13 +14,16 @@ agents under them.
   Light: window `#ebebed`, card `#ffffff`, text `#262626`, accent `#007aff`. Dark: window
   `#29292b`, card `#1e1e1f`, text `#dfdfe0`, accent `#0a84ff`.
 - **Sidebar (left, 268px, window grey, no divider to the window):**
-  - Header row, 46px: the traffic lights, then the sidebar button (28px, 18px icon) 72px from the
-    left; search (28px) at the row's end. No app title or icon.
+  - Header row, 46px: the traffic lights; at the row's end search (28px), then the sidebar button
+    (28px, 18px icon) 8px from the sidebar's edge. No app title or icon.
   - "Spaces" (dim, 11.5px) with a +; rows 30px with an 18px coloured letter tile and the name;
     the selected row neutral grey (`#d4d4d5` light, `#434344` dark), never blue.
   - "Agents" below, Herdr's agents list.
   - Footer, 69px, a hairline on top: Settings, Add machine.
-- **Folded rail (108px on macOS, 72px elsewhere):** the sidebar button stays where it was; each
+- **Folded rail (108px on macOS, 72px elsewhere):** the sidebar button, right-aligned 8px from the
+  edge in both states, rides the edge during the slide and rests at 72px, just right of the traffic
+  lights (centred off macOS and in full screen); search clips under the edge of a box starting
+  after the traffic lights instead of passing over them; each
   space is a 44px letter badge (11px corners) in a 60px cell, the selected one with a 2px grey
   ring (`idle`) 3px out; a 14px status dot on the badge's corner when it needs you (pulsing) or is
   done. Under the badge, the space's agents as 28px program icons in 40px cells, in a column as
