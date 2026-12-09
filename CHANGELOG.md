@@ -125,3 +125,5 @@
 - The sidebar header's icons (1pt lower) and the tab bar's labels and icons (1pt higher) centre on
   the window buttons' line. The hairline under the tab bar is 2pt higher, so the tabs sit midway
   between the card's top edge and the hairline.
+- The first tab sits 5pt from the card's left edge (was 10pt), the same as its gap to the card's
+  top edge.
