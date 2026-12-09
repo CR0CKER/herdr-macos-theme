@@ -117,3 +117,13 @@
   the status bar: the card slides down to the window's edge as the bar's text fades (180 ms, the
   sidebar's easing), and back. The sidebar is unchanged. Herdr remembers it across restarts. In
   this layout Cmd+/ no longer opens Herdr's help (the Help menu and palette still do).
+
+## 2026-12-08: sidebar button at the header's end
+- The sidebar button moved to the header's right end, after search. As the sidebar folds it rides
+  the sidebar's edge and comes to rest just right of the window buttons, where it sat before;
+  unfolding slides it back out. Search slides under the window buttons' edge rather than over them.
+- The sidebar header's icons (1pt lower) and the tab bar's labels and icons (1pt higher) centre on
+  the window buttons' line. The hairline under the tab bar is 2pt higher, so the tabs sit midway
+  between the card's top edge and the hairline.
+- The first tab sits 5pt from the card's left edge (was 10pt), the same as its gap to the card's
+  top edge.

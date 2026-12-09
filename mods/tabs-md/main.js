@@ -160,6 +160,9 @@ function toggleStatusBar(cx) {
   }
 }
 
+// Added: how far the tab bar's row and hairline end above the block's foot on the card (macOS).
+const SURFACE_LIFT = 2;
+
 // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
 
@@ -487,10 +490,13 @@ export default class Tabs extends View {
         .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
     };
     const root = layout(), sidebar = find(root, "sidebar"), w = window();
+    // Changed: on the card (props.surface) the first tab sits 5pt from the card's left edge, the same
+    // as its gap to the card's top edge (measured on a 2x capture; it was 10pt). Elsewhere 10pt.
+    const startPadding = props()?.surface ? 5 : 10;
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
     const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
-      ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
-      : 10;
+      ? Math.max(startPadding, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
+      : startPadding;
     const panel = find(root, "panel"), body = find(root, "panel-body");
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
     // Added: panels from tab-buttons.json (those whose block is in the layout) count as panels too.
@@ -513,7 +519,12 @@ export default class Tabs extends View {
         }).child(svg(icon).size(14));
     };
     // On the card (props.surface) the bar has no fill of its own, so the card's rounded corners show.
-    return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().when(!props()?.surface, el => el.bg(bar)).border_b(1).border_color(t.border)
+    // Changed: on the card (the macOS layouts) the row, hairline included, ends 2pt above the block
+    // (SURFACE_LIFT, the wrapper at the end), so the tab labels and icons centre on the window buttons'
+    // line, as the sidebar header's icons do, and the tabs sit midway between the card's top edge
+    // and the hairline (5pt each side; measured on a 2x capture).
+    const row = h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().when(!props()?.surface, el => el.bg(bar))
+      .border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
       .relative() // Added: the drag ghost's spot is placed against the bar
       .when(Boolean(this.ghostAt && shared("agent.drag")), (el) => el.child(dragGhost(t, this.ghostAt, shared("agent.drag"), shared("agent.dropTarget"))))
@@ -599,5 +610,6 @@ export default class Tabs extends View {
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-md/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs-md/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/tabs-md/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
+    return props()?.surface ? div().size_full().pb(SURFACE_LIFT).child(row) : row;
   }
 }

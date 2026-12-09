@@ -25,8 +25,9 @@ It's one layout, **macOS**, with a light and a dark theme (`macos-light`, `macos
 
 ## The sidebar
 
-- **Folding:** one button sits just right of the window buttons, as in Finder, Mail and Notes,
-  and it stays in that spot when the sidebar folds. **Cmd+B** does the same. **Cmd+Shift+B**
+- **Folding:** the sidebar button sits at the header's right end, after search. As the sidebar
+  folds it slides with the sidebar's edge and comes to rest just right of the window buttons,
+  as in Finder, Mail and Notes; unfolding slides it back out. **Cmd+B** does the same. **Cmd+Shift+B**
   hides the sidebar completely. No app title or icon in the header: just the window buttons,
   the sidebar button and search.
 - **Motion:** the sidebar slides open and closed (180 ms). Its content moves out with the edge

@@ -25,6 +25,9 @@ const narrow = () => !slideNow() && (find(layout(), "sidebar")?.size?.px ?? Infi
 //   natively), easing out. During the slide the sidebar's mods keep their open layout and move it
 //   with the edge (their fade()), so nothing inside re-wraps per frame; as the edge settles (within
 //   SETTLE_PX of the rail) the slide is marked settled and the rail takes over and fades in.
+// RIGHT_MAC: the sidebar button's gap to the sidebar's edge on macOS; with its 28px it rests at
+// x = RAIL_MAC - RIGHT_MAC - 28 = 72 on the rail, just right of the window buttons.
+const RIGHT_MAC = 8;
 const RAIL_MAC = 108, RAIL = 72, SLIDE_MS = 180, SLIDE_STEPS = 12, SETTLE_PX = 12;
 const railWidth = () => (window()?.platform === "macos" ? RAIL_MAC : RAIL);
 export function toggleSidebar(cx) {
@@ -119,19 +122,25 @@ export default class WorkspaceChrome extends View {
         .when(collapsed, el => el.px(0).items_center())
         .child(items), cx);
     }
-    // Changed: the sidebar button sits right after the macOS window buttons (as in Finder, Mail,
-    // Notes), at macOS size, and stays exactly there when the sidebar folds to the rail. No app
-    // title or icon (the window buttons and the toggle are the header, as in Finder and Mail);
-    // search sits at the header's end, so during a slide it rides the sidebar's edge. Only it fades.
+    // Changed: the sidebar button sits at the header's end, right of search, and rides the
+    // sidebar's edge as it folds: on macOS it's right-aligned in both states, RIGHT_MAC from the
+    // edge, so on the 108px rail it comes to rest just right of the window buttons (72px) with no
+    // jump, and slides back out with the edge as the sidebar unfolds. Search sits in a clipping
+    // box that starts after the window buttons, so as the edge closes in it slides under that box's
+    // edge instead of over the window buttons; only it fades in. No app title or icon (the window
+    // buttons and the toggle are the header, as in Finder and Mail). Off macOS (and in full
+    // screen) the folded rail centres the button, as before.
     const mac = window()?.platform === "macos" && !window()?.fullscreen;
     const toggle = this.button("sidebar-toggle", svg("mods/chrome-md/sidebar.svg").size(18), (_e, cx) => toggleSidebar(cx), 28)
       .tooltip(collapsed ? "Show sidebar (⌘B)" : "Hide sidebar (⌘B)");
-    const rest = h_flex().flex_1().min_w(0).gap(6).items_center().justify_end()
+    const rest = h_flex().flex_1().min_w(0).overflow_hidden().gap(6).items_center().justify_end()
       .child(this.button("search", svg("mods/chrome-md/search.svg").size(16), () => run("mod.open", { name: "picker" }), 28).tooltip("Search (⌘P)"));
+    // On macOS the row's content sits 1pt lower (pt 2), so the icons centre on the window buttons'
+    // line, as the tab labels do (measured on a 2x capture: lights 23.75pt, the icon was 22.75pt).
     return h_flex().size_full().bg(t.chrome).pl(14).pr(10).gap(6).items_center().text_size(13.5)
-      .when(mac, el => el.pl(72))
-      .when(collapsed, el => el.pr(4).when(!mac, el => el.pl(0).justify_center()))
-      .child(toggle)
-      .when(!collapsed, el => el.child(fade(this, rest, cx, false)));
+      .when(mac, el => el.pl(72).pr(RIGHT_MAC).pt(2).justify_end())
+      .when(collapsed && !mac, el => el.pl(0).pr(0).justify_center())
+      .when(!collapsed, el => el.child(fade(this, rest, cx, false)))
+      .child(toggle);
   }
 }
