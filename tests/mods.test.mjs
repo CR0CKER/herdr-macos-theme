@@ -186,6 +186,8 @@ test("a chat seen as done stays idle when the tab bar starts again", async () =>
       home: () => "/h",
       spaces: () => [{ id: "sp", active: true, tabs: [{ id: "t1", active: shown === "t1" }, { id: "t2", active: shown === "t2" }] }],
       setShared: (k, v) => { shared[k] = v; },
+      // Seen means shown with Herdr in front (2026-12-09: behind another app it isn't).
+      window: () => ({ active: true }),
     };
     const { default: Tabs } = await load("tabs-md", [], stubs);
     const cx = { notify() {} };
@@ -207,6 +209,7 @@ test("a chat missing from one check keeps its seen record; ten checks without it
     const stubs = {
       exec: async () => ({ stdout: out }), home: () => "/h", setShared() {},
       spaces: () => [{ id: "sp", active: true, tabs: [{ id: "t1", active: true }] }],
+      window: () => ({ active: true }), // seen: shown with Herdr in front
     };
     const { default: Tabs } = await load("tabs-md", [], stubs);
     const bar = new Tabs(), cx = { notify() {} };
@@ -217,5 +220,144 @@ test("a chat missing from one check keeps its seen record; ten checks without it
     for (let i = 0; i < 9; i++) await bar.pollChats(cx);
     assert.deepEqual(JSON.parse(store.get("chatSeen")), {});
     out = line;
+  } finally { globalThis.localStorage = saved; }
+});
+
+// ---- tabs-md: "needs you" — the Dock badge and chats' notifications ---------------------------------
+// Herdr notifies for its own agents only; herdr-chat's chats (no pane) never reached Notification
+// Center, and nothing set the Dock badge (2026-12-09).
+
+const alertsMod = await load("tabs-md", ["needsYou", "chatAlerts"]);
+
+test("the badge counts Herdr's agents and the chats that need you", () => {
+  const agentList = [{ status: "blocked" }, { status: "working" }, { status: "blocked" }];
+  const chats = [{ status: "blocked" }, { status: "done" }];
+  assert.equal(alertsMod.needsYou(agentList, chats), 3);
+  assert.equal(alertsMod.needsYou(null, null), 0);
+});
+
+test("a chat that starts waiting alerts once; one already waiting at start doesn't", () => {
+  const c = (session, status, at, tab = `t-${session}`) => ({ session, status, at, tab });
+  // First check after a (re)start: seeds what's waiting, alerts nothing.
+  let r = alertsMod.chatAlerts(undefined, [c("a", "blocked", 1)], null, false);
+  assert.deepEqual(r.alerts, []);
+  // A new wait elsewhere alerts; the old one doesn't again.
+  r = alertsMod.chatAlerts(r.next, [c("a", "blocked", 1), c("b", "blocked", 5)], null, false);
+  assert.deepEqual(r.alerts.map((x) => x.session), ["b"]);
+  r = alertsMod.chatAlerts(r.next, [c("a", "blocked", 1), c("b", "blocked", 5)], null, false);
+  assert.deepEqual(r.alerts, []);
+  // The same chat waiting again (a new question, new `at`) alerts again.
+  r = alertsMod.chatAlerts(r.next, [c("a", "working", 6), c("b", "blocked", 7)], null, false);
+  assert.deepEqual(r.alerts.map((x) => x.session), ["b"]);
+});
+
+test("no alert for a chat whose tab is shown in the window in front", () => {
+  const seeded = alertsMod.chatAlerts(undefined, [], null, false).next;
+  const chat = { session: "a", status: "blocked", at: 3, tab: "t1" };
+  assert.deepEqual(alertsMod.chatAlerts(seeded, [chat], "t1", true).alerts, []);
+  assert.equal(alertsMod.chatAlerts(seeded, [chat], "t1", false).alerts.length, 1); // window behind
+  assert.equal(alertsMod.chatAlerts(seeded, [chat], "t2", true).alerts.length, 1); // another tab shown
+});
+
+test("the tab bar notifies for a chat that starts waiting and sets the Dock badge", async () => {
+  const saved = globalThis.localStorage;
+  globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  try {
+    let status = { state: "working", at: 1 };
+    const posted = [], badges = [];
+    const stubs = {
+      exec: async () => ({ stdout: `${JSON.stringify({ session: "s1", tab: "t1", space: "sp" })}\t${JSON.stringify(status)}\n` }),
+      home: () => "/h", setShared() {},
+      spaces: () => [{ id: "sp", name: "Tools", active: true, tabs: [{ id: "t0", active: true }, { id: "t1", name: "Debug", active: false }] }],
+      agents: () => [{ status: "blocked" }],
+      window: () => ({ active: true, visible: true, platform: "macos" }),
+      notify: (n) => { posted.push(n); return "id"; },
+      setBadge: (text) => { badges.push(text); return null; },
+    };
+    const { default: Tabs } = await load("tabs-md", [], stubs);
+    const bar = new Tabs(), cx = { notify() {} };
+    await bar.pollChats(cx);
+    assert.deepEqual(posted, []);
+    assert.deepEqual(badges, ["1"]); // Herdr's own waiting agent
+    status = { state: "blocked", at: 2, msg: "Allow Bash?", kind: "permission" };
+    await bar.pollChats(cx);
+    assert.equal(posted.length, 1);
+    assert.equal(posted[0].title, "Tools · Debug needs you");
+    assert.equal(posted[0].body, "Allow Bash?");
+    assert.deepEqual(posted[0].action, { name: "tab.select", args: { id: "t1" } });
+    assert.deepEqual(badges, ["1", "2"]);
+    await bar.pollChats(cx);
+    assert.equal(posted.length, 1); // once per wait
+    assert.deepEqual(badges, ["1", "2"]); // set only when it changes
+  } finally { globalThis.localStorage = saved; }
+});
+
+test("a chat whose turn finishes alerts once, as 'done'; one seen finishing doesn't", () => {
+  const c = (session, status, at, tab = `t-${session}`) => ({ session, status, at, tab });
+  let r = alertsMod.chatAlerts(undefined, [c("a", "done", 1)], null, false);
+  assert.deepEqual(r.alerts, []); // already done at start
+  r = alertsMod.chatAlerts(r.next, [c("a", "working", 2)], null, false);
+  r = alertsMod.chatAlerts(r.next, [c("a", "done", 3)], null, false);
+  assert.deepEqual(r.alerts.map((x) => [x.session, x.status]), [["a", "done"]]);
+  r = alertsMod.chatAlerts(r.next, [c("a", "done", 3)], null, false);
+  assert.deepEqual(r.alerts, []); // once per turn
+  // Waiting, then finishing the same turn: two alerts, one for each.
+  r = alertsMod.chatAlerts(r.next, [c("a", "blocked", 4)], null, false);
+  assert.deepEqual(r.alerts.map((x) => x.status), ["blocked"]);
+  r = alertsMod.chatAlerts(r.next, [c("a", "done", 5)], null, false);
+  assert.deepEqual(r.alerts.map((x) => x.status), ["done"]);
+  // Finishing while its tab is shown in front: no alert (and it reads as idle anyway once seen).
+  r = alertsMod.chatAlerts(r.next, [c("a", "done", 6, "t1")], "t1", true);
+  assert.deepEqual(r.alerts, []);
+});
+
+test("the tab bar notifies when a chat's turn finishes in the background", async () => {
+  const saved = globalThis.localStorage;
+  globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  try {
+    let status = { state: "working", at: 1, title: "Fix the badge" };
+    const posted = [];
+    const stubs = {
+      exec: async () => ({ stdout: `${JSON.stringify({ session: "s1", tab: "t1", space: "sp" })}\t${JSON.stringify(status)}\n` }),
+      home: () => "/h", setShared() {}, agents: () => [], setBadge: () => null,
+      spaces: () => [{ id: "sp", name: "Tools", active: true, tabs: [{ id: "t0", active: true }, { id: "t1", name: "Debug", active: false }] }],
+      window: () => ({ active: true, visible: true, platform: "macos" }),
+      notify: (n) => { posted.push(n); return "id"; },
+    };
+    const { default: Tabs } = await load("tabs-md", [], stubs);
+    const bar = new Tabs(), cx = { notify() {} };
+    await bar.pollChats(cx);
+    status = { state: "done", at: 2, title: "Fix the badge" };
+    await bar.pollChats(cx);
+    assert.equal(posted.length, 1);
+    assert.equal(posted[0].title, "Tools · Debug has finished");
+    assert.equal(posted[0].body, "Fix the badge");
+    assert.equal(posted[0].level, "success");
+    assert.deepEqual(posted[0].action, { name: "tab.select", args: { id: "t1" } });
+  } finally { globalThis.localStorage = saved; }
+});
+
+test("a chat finishing in the shown tab while Herdr is behind still notifies", async () => {
+  const saved = globalThis.localStorage;
+  globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  try {
+    let status = { state: "working", at: 1, title: "Long job" }, front = false;
+    const posted = [];
+    const stubs = {
+      exec: async () => ({ stdout: `${JSON.stringify({ session: "s1", tab: "t1", space: "sp" })}\t${JSON.stringify(status)}\n` }),
+      home: () => "/h", setShared() {}, agents: () => [], setBadge: () => null,
+      spaces: () => [{ id: "sp", name: "Tools", active: true, tabs: [{ id: "t1", name: "Debug", active: true }] }],
+      window: () => ({ active: front, visible: true, platform: "macos" }),
+      notify: (n) => { posted.push(n); return "id"; },
+    };
+    const { default: Tabs } = await load("tabs-md", [], stubs);
+    const bar = new Tabs(), cx = { notify() {} };
+    await bar.pollChats(cx);
+    status = { state: "done", at: 2, title: "Long job" };
+    await bar.pollChats(cx); // its tab is shown, but Herdr is behind another app
+    assert.deepEqual(posted.map((n) => n.title), ["Tools · Debug has finished"]);
+    front = true;
+    await bar.pollChats(cx); // back in front: now it's seen, nothing more is posted
+    assert.equal(posted.length, 1);
   } finally { globalThis.localStorage = saved; }
 });
