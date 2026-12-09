@@ -1,6 +1,6 @@
 # macOS theme for Herdr
 
-Last updated: 2026-12-09 05:51 PM CET
+Last updated: 2026-12-09 07:13 PM CET
 
 [![CI](https://github.com/CR0CKER/herdr-macos-theme/actions/workflows/ci.yml/badge.svg)](https://github.com/CR0CKER/herdr-macos-theme/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/github/license/CR0CKER/herdr-macos-theme)](LICENSE)
@@ -114,7 +114,8 @@ instead of its terminal), the theme works with it:
   A waiting chat says under its name what it waits for ("Allow Bash?", a question).
 - A chat that starts waiting on you, or finishes a turn while you aren't looking, gets a
   **notification**, as Herdr's own agents do: "Tools · Debug needs you" with what it waits for, or
-  "Tools · Debug has finished" with the chat's title. A click shows its tab. Once per wait or turn,
+  "Tools · Debug has finished" with how Claude's reply opens (herdr-chat from 2026-12-09; before
+  that, or for a turn without reply text, "Ready for your next message"). A click shows its tab. Once per wait or turn,
   not while its tab is shown with Herdr in front, and not for chats already waiting or done when
   Herdr (or the theme) starts. A turn that finishes in the shown tab while Herdr is behind another
   app counts as unseen: it notifies, and the chat shows as done until you come back.
