@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle, Popup } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand, checking, props, setShared, focused, appHome, readTextFile, watchFolder, exec, home, hc, notify } from "herdr";
+import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand, checking, props, setShared, focused, appHome, readTextFile, watchFolder, exec, home, hc, notify, agents, setBadge } from "herdr";
 
 
 // Added: herdr-chat's chats, one line per chat whose bridge runs: "<meta.json>\t<status.json>". Pure sh
@@ -21,6 +21,30 @@ export function parseChats(stdout) {
     try { out.push({ meta: JSON.parse(metaText), status: JSON.parse(statusText) }); } catch { /* not a chat */ }
   }
   return out;
+}
+
+// Added: "needs you". How many agents wait on the person: Herdr's own and herdr-chat's chats (which
+// Herdr doesn't see), for the red badge on the Dock icon, as Mail counts unread mail.
+export function needsYou(agentList, chats) {
+  return [...(agentList ?? []), ...(chats ?? [])].filter((a) => a?.status === "blocked").length;
+}
+
+// Added: which chats to notify about. Herdr notifies for its own agents only, so a chat that starts
+// waiting ("blocked") or finishes a turn unseen ("done") is announced here: once per wait or turn
+// (status and `at` name it), never for one already in that state when this mod (re)started (`prev`
+// undefined: only remember them, so a reload sends no burst), and not while its tab is shown in the
+// window in front (`looking`). Returns the alerts and the record for the next check
+// (session → "<status>@<at>").
+const ALERTED = new Set(["blocked", "done"]);
+export function chatAlerts(prev, chats, shownTab, looking) {
+  const next = {}, alerts = [];
+  for (const c of chats ?? []) {
+    if (!ALERTED.has(c.status)) continue;
+    const key = `${c.status}@${c.at}`;
+    next[c.session] = key;
+    if (prev && prev[c.session] !== key && !(looking && c.tab === shownTab)) alerts.push(c);
+  }
+  return { next, alerts };
 }
 
 // Added: the chats whose finished turn was seen, as saved by pollChats; anything unreadable is none.
@@ -293,11 +317,13 @@ export default class Tabs extends View {
       }
     });
     // Added: herdr-chat support when it's installed (the chat toggle, chats' status).
+    // Without it, the Dock badge still counts Herdr's own agents (pollChats sets it otherwise).
+    const badgeOnly = () => { if (!checking()) { this.badge([]); cx.timer.every(1000, () => this.badge([])); } };
     if (cx) readTextFile(`${appHome()}/mods/herdr-chat/mod.json`).then(text => {
-      if (!text) return;
+      if (!text) return badgeOnly();
       this.chatInstalled = true; cx.notify();
       if (!checking()) { this.pollChats(cx); cx.timer.every(1000, cx => this.pollChats(cx)); }
-    }).catch(() => {});
+    }).catch(badgeOnly);
     // Added: extra buttons (see BUTTONS_FILE); reread when the file changes.
     this.extraButtons = [];
     if (cx && !checking()) cx.spawn(async (cx) => {
@@ -345,7 +371,8 @@ export default class Tabs extends View {
         continue;
       }
       delete this.chatGone[meta.session];
-      if (meta.tab === shownTab) this.chatSeen[meta.session] = status.at;
+      // Seen: its tab is shown while Herdr is in front (behind another app, a finished turn is unseen).
+      if (meta.tab === shownTab && window()?.active) this.chatSeen[meta.session] = status.at;
       let st = status.state === "error" ? "blocked" : status.state;
       if (st === "done" && (this.chatSeen[meta.session] ?? 0) >= status.at) st = "idle";
       // msg: what a waiting chat waits for ("Allow Bash?", a question), for the Agents list.
@@ -366,6 +393,31 @@ export default class Tabs extends View {
     }
     const text = JSON.stringify(chats);
     if (text !== this.chatsText) { this.chatsText = text; setShared("herdr-chat.chats", chats); cx.notify(); }
+    this.announce(chats, shownTab);
+  }
+
+  // Added: a chat that starts waiting or finishes a turn gets a notification, as Herdr's own agents
+  // do (the toast mod takes it to Notification Center when notifications.json says "system"); a
+  // click shows its tab. Then the Dock badge, set only when the count changes. The title names its
+  // space and tab, like the Agents list; the body is what it waits for, else the chat's title.
+  announce(chats, shownTab) {
+    const looking = Boolean(window()?.active);
+    const { next, alerts } = chatAlerts(this.chatWaits, chats, shownTab, looking);
+    this.chatWaits = next;
+    for (const c of alerts) {
+      const sp = spaces().find((x) => x.id === c.space), tab = sp?.tabs?.find((x) => x.id === c.tab);
+      const where = [sp?.name, tab?.name].filter(Boolean).join(" · ") || c.title || "A chat";
+      const waiting = c.status === "blocked";
+      notify({ title: `${where} ${waiting ? "needs you" : "has finished"}`, body: (waiting && c.msg) || c.title || "",
+        level: waiting ? "error" : "success", action: { name: "tab.select", args: { id: c.tab } } });
+    }
+    this.badge(chats);
+  }
+
+  badge(chats) {
+    const n = needsYou(agents(), chats);
+    const text = n > 0 ? String(n) : null;
+    if (text !== this.badgeText) { this.badgeText = text; setBadge(text); }
   }
 
   // Added: ends an agent drag shortly after release, so the drop target reads it first.

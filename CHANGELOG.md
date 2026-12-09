@@ -127,3 +127,14 @@
   between the card's top edge and the hairline.
 - The first tab sits 5pt from the card's left edge (was 10pt), the same as its gap to the card's
   top edge.
+
+## 2026-12-09: "needs you" on the Dock and in Notification Center
+- **Dock badge:** Herdr's Dock icon shows a red count of the agents that need you (Herdr's own and
+  herdr-chat's chats), as Mail does for unread mail; none when none do.
+- **Chats notify when they start waiting or finish a turn.** Herdr notifies for its own agents
+  only, so a chat waiting on you (a question, a permission) or done never reached Notification
+  Center. `tabs-md` now posts "<space> · <tab> needs you" with what it waits for, or "… has
+  finished" with the chat's title; a click shows its tab. Once per wait or turn, not while its tab
+  is shown with Herdr in front, never for chats already waiting or done at start.
+- A chat's finished turn counts as seen only while its tab is shown with Herdr in front; behind
+  another app it stays done (and notifies) until you come back.

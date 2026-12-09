@@ -1,6 +1,6 @@
 # macOS theme for Herdr
 
-Last updated: 2026-12-02 03:19 PM CET
+Last updated: 2026-12-09 05:51 PM CET
 
 [![CI](https://github.com/CR0CKER/herdr-macos-theme/actions/workflows/ci.yml/badge.svg)](https://github.com/CR0CKER/herdr-macos-theme/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/github/license/CR0CKER/herdr-macos-theme)](LICENSE)
@@ -112,12 +112,24 @@ instead of its terminal), the theme works with it:
   `tabs-md.chat` command).
 - Chats appear in the Agents list and on the rail like other agents; a click opens the chat's tab.
   A waiting chat says under its name what it waits for ("Allow Bash?", a question).
+- A chat that starts waiting on you, or finishes a turn while you aren't looking, gets a
+  **notification**, as Herdr's own agents do: "Tools · Debug needs you" with what it waits for, or
+  "Tools · Debug has finished" with the chat's title. A click shows its tab. Once per wait or turn,
+  not while its tab is shown with Herdr in front, and not for chats already waiting or done when
+  Herdr (or the theme) starts. A turn that finishes in the shown tab while Herdr is behind another
+  app counts as unseen: it notifies, and the chat shows as done until you come back.
 - A chat's Claude Code is stopped once its tab has been closed, with a notification. Only chats
   in a space this window shows are stopped this way: a chat elsewhere is left running.
 
 A chat's Claude Code runs without a pane, so Herdr's own lists don't see it: `tabs-md` reads each
 chat's status file in `~/.local/state/herdr-chat/` once a second and shares the list with
 `agents-md` and `spaces-md`. Without herdr-chat none of this shows.
+
+## Dock badge
+
+Herdr's Dock icon shows a red count of the agents that need you, as Mail counts unread mail:
+Herdr's own agents and herdr-chat's chats. No badge when none do. `tabs-md` sets it, checking once
+a second.
 
 ## Notifications in Notification Center
 
