@@ -376,8 +376,10 @@ export default class Tabs extends View {
       let st = status.state === "error" ? "blocked" : status.state;
       if (st === "done" && (this.chatSeen[meta.session] ?? 0) >= status.at) st = "idle";
       // msg: what a waiting chat waits for ("Allow Bash?", a question), for the Agents list.
+      // summary: how Claude's reply opens, for a finished turn's notification (herdr-chat from
+      // 2026-12-09 writes it to status.json's msg when a turn ends).
       chats.push({ session: meta.session, tab: meta.tab, space: meta.space, status: st, kind: status.kind, title: status.title,
-        msg: st === "blocked" ? status.msg ?? null : null, at: status.at });
+        msg: st === "blocked" ? status.msg ?? null : null, summary: st === "done" ? status.msg ?? null : null, at: status.at });
     }
     // Chats whose bridge has stopped drop out of the record after ten checks without them (one
     // missed read, as a status file is rewritten, mustn't put a chat back under Done), so the
@@ -399,16 +401,18 @@ export default class Tabs extends View {
   // Added: a chat that starts waiting or finishes a turn gets a notification, as Herdr's own agents
   // do (the toast mod takes it to Notification Center when notifications.json says "system"); a
   // click shows its tab. Then the Dock badge, set only when the count changes. The title names its
-  // space and tab, like the Agents list; the body is what it waits for, else the chat's title.
+  // space and tab, like the Agents list; the body is what it waits for, or how Claude's reply
+  // opens. Never the chat's title: that's its first message, often a command such as "/clear".
   announce(chats, shownTab) {
     const looking = Boolean(window()?.active);
     const { next, alerts } = chatAlerts(this.chatWaits, chats, shownTab, looking);
     this.chatWaits = next;
     for (const c of alerts) {
       const sp = spaces().find((x) => x.id === c.space), tab = sp?.tabs?.find((x) => x.id === c.tab);
-      const where = [sp?.name, tab?.name].filter(Boolean).join(" · ") || c.title || "A chat";
+      const where = [sp?.name, tab?.name].filter(Boolean).join(" · ") || "A chat";
       const waiting = c.status === "blocked";
-      notify({ title: `${where} ${waiting ? "needs you" : "has finished"}`, body: (waiting && c.msg) || c.title || "",
+      const body = waiting ? c.msg || "Waiting for you" : c.summary || "Ready for your next message";
+      notify({ title: `${where} ${waiting ? "needs you" : "has finished"}`, body,
         level: waiting ? "error" : "success", action: { name: "tab.select", args: { id: c.tab } } });
     }
     this.badge(chats);

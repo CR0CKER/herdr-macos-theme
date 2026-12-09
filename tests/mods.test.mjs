@@ -331,7 +331,8 @@ test("the tab bar notifies when a chat's turn finishes in the background", async
     await bar.pollChats(cx);
     assert.equal(posted.length, 1);
     assert.equal(posted[0].title, "Tools · Debug has finished");
-    assert.equal(posted[0].body, "Fix the badge");
+    // Not the chat's title (its first message, e.g. "/clear"): no reply text, so a plain line.
+    assert.equal(posted[0].body, "Ready for your next message");
     assert.equal(posted[0].level, "success");
     assert.deepEqual(posted[0].action, { name: "tab.select", args: { id: "t1" } });
   } finally { globalThis.localStorage = saved; }
@@ -359,5 +360,29 @@ test("a chat finishing in the shown tab while Herdr is behind still notifies", a
     front = true;
     await bar.pollChats(cx); // back in front: now it's seen, nothing more is posted
     assert.equal(posted.length, 1);
+  } finally { globalThis.localStorage = saved; }
+});
+
+test("a finished chat's notification says how Claude's reply opens; a waiting one what it waits for", async () => {
+  const saved = globalThis.localStorage;
+  globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  try {
+    let status = { state: "working", at: 1, title: "/clear", msg: null };
+    const posted = [];
+    const stubs = {
+      exec: async () => ({ stdout: `${JSON.stringify({ session: "s1", tab: "t1", space: "sp" })}\t${JSON.stringify(status)}\n` }),
+      home: () => "/h", setShared() {}, agents: () => [], setBadge: () => null,
+      spaces: () => [{ id: "sp", name: "Tools", active: true, tabs: [{ id: "t0", active: true }, { id: "t1", name: "Debug", active: false }] }],
+      window: () => ({ active: false, visible: true, platform: "macos" }),
+      notify: (n) => { posted.push(n); return "id"; },
+    };
+    const { default: Tabs } = await load("tabs-md", [], stubs);
+    const bar = new Tabs(), cx = { notify() {} };
+    await bar.pollChats(cx);
+    status = { state: "done", at: 2, title: "/clear", msg: "Pushed and merged: PR #20, squashed onto main." };
+    await bar.pollChats(cx);
+    status = { state: "blocked", at: 3, title: "/clear", msg: null }; // waiting, nothing said
+    await bar.pollChats(cx);
+    assert.deepEqual(posted.map((n) => n.body), ["Pushed and merged: PR #20, squashed onto main.", "Waiting for you"]);
   } finally { globalThis.localStorage = saved; }
 });

@@ -138,3 +138,9 @@
   is shown with Herdr in front, never for chats already waiting or done at start.
 - A chat's finished turn counts as seen only while its tab is shown with Herdr in front; behind
   another app it stays done (and notifies) until you come back.
+
+## 2026-12-09: notifications say what happened
+- A chat's "has finished" notification says how Claude's reply opens (herdr-chat writes it to
+  `status.json` from 2026-12-09), not the chat's title: that's its first message, often a command
+  such as `/clear`. Without reply text: "Ready for your next message"; a waiting chat with nothing
+  said: "Waiting for you". The chat's title is no longer used in notifications.
