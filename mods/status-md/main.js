@@ -3,7 +3,7 @@ import { h_flex } from "gpui-base";
 import { spaces, agents, theme, run, window, keys, props, shared } from "herdr";
 
 // Added: while the status bar closes (tabs-md's ⌘/, shared "status.slide") its text fades out, and
-// fades back in as it opens, over the slide's 180 ms, as codraft's does. The row keeps its full
+// fades back in as it opens, over the slide's 180 ms, as txtbench's does. The row keeps its full
 // height inside a clipping frame, so the text rides down with the card's edge instead of squashing.
 const FADE = { duration: 180, easing: "ease-out" };
 export const statusFaded = (slide) => slide?.show === false;

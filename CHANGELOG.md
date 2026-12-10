@@ -113,7 +113,7 @@
   system default. A missing file, an unknown type or a malformed entry means the default app.
 
 ## 2026-12-07: hide the status bar
-- **Cmd+/** (as in Finder and codraft) or **Show or Hide Status Bar** in the command palette hides
+- **Cmd+/** (as in Finder and txtbench) or **Show or Hide Status Bar** in the command palette hides
   the status bar: the card slides down to the window's edge as the bar's text fades (180 ms, the
   sidebar's easing), and back. The sidebar is unchanged. Herdr remembers it across restarts. In
   this layout Cmd+/ no longer opens Herdr's help (the Help menu and palette still do).
