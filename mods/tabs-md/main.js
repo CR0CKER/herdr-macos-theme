@@ -151,7 +151,7 @@ function slidePanel(show, child, cx) {
   }
 }
 
-// Added: View ▸ Status Bar, as in Finder and codraft (⌘/, and "Show or Hide Status Bar" in the
+// Added: View ▸ Status Bar, as in Finder and txtbench (⌘/, and "Show or Hide Status Bar" in the
 // palette). The status row under the card closes over SLIDE_MS with the same easing, the card's
 // foot following it down to the window's edge, then the block is hidden (Herdr remembers that
 // across restarts); showing it runs the other way. The sidebar is a column of its own, so it
