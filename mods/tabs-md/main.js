@@ -151,6 +151,22 @@ function slidePanel(show, child, cx) {
   }
 }
 
+// Added: a panel's button, or its key (tabs-md.files, .changes, .panel-<mod>): the panel slides open
+// on it, or shut when it's the one shown; switching between panels while it's open stays instant.
+function togglePanel(id, cx) {
+  const root = layout(), panel = find(root, "panel"), slide = shared("panel.slide");
+  if (!panel) return;
+  const on = !panel.hidden && find(root, "panel-body")?.active === id;
+  const closing = slide && !slide.show && Date.now() < slide.until;
+  if (on && !closing) slidePanel(false, null, cx);
+  else if (!panel.hidden && !closing) run("layout.select", { stack: "panel-body", child: id });
+  else slidePanel(true, id, cx);
+}
+// Whether a command names a panel of this layout.
+function panelCommand(command, body) {
+  return (command === "files" || command === "changes" || /^panel-./.test(command ?? "")) && Boolean(body?.children?.some((c) => c.id === command));
+}
+
 // Added: View ▸ Status Bar, as in Finder and txtbench (⌘/, and "Show or Hide Status Bar" in the
 // palette). The status row under the card closes over SLIDE_MS with the same easing, the card's
 // foot following it down to the window's edge, then the block is hidden (Herdr remembers that
@@ -314,6 +330,7 @@ export default class Tabs extends View {
         if (command === "sidebar") toggleSidebar(cx);
         else if (command === "chat") chatSwitch(); // Added
         else if (command === "statusbar") toggleStatusBar(cx); // Added
+        else if (panelCommand(command, find(layout(), "panel-body"))) togglePanel(command, cx); // Added
       }
     });
     // Added: herdr-chat support when it's installed (the chat toggle, chats' status).
@@ -564,15 +581,8 @@ export default class Tabs extends View {
       return h_flex().id(`panel-${id}`).size(26).flex_none().items_center().justify_center().rounded(6)
         .bg(on ? t.selected : bar).text_color(on ? t.foreground : t.muted)
         .hover(s => s.bg(t.hover)).on_mouse_down("left", stop).tooltip(label)
-        // Changed: the panel slides open and shut (slidePanel); switching between Files and Changes
-        // while it's open stays instant.
-        .on_click((_e, cx) => {
-          const slide = shared("panel.slide");
-          const closing = slide && !slide.show && Date.now() < slide.until;
-          if (on && !closing) slidePanel(false, null, cx);
-          else if (panel && !panel.hidden && !closing) run("layout.select", { stack: "panel-body", child: id });
-          else slidePanel(true, id, cx);
-        }).child(svg(icon).size(14));
+        // Changed: the panel slides open and shut (togglePanel).
+        .on_click((_e, cx) => togglePanel(id, cx)).child(svg(icon).size(14));
     };
     // On the card (props.surface) the bar has no fill of its own, so the card's rounded corners show.
     // Changed: on the card (the macOS layouts) the row, hairline included, ends 2pt above the block
