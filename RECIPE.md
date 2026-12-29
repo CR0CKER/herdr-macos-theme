@@ -90,7 +90,8 @@ agents under them.
 - `themes/macos-light.json`, `themes/macos-dark.json`: Sable macOS tokens blended to solid hex.
 - Seven clones of Herdr's mods, every change marked `// Added:` or `// Changed:`:
   `tabs-md` (tabs; the `tabs-md.sidebar` command received with `nextCommand()`; extra buttons
-  for other mods listed in the user's `tab-buttons.json`, reread on change with `watchFolder`), `status-md`
+  for other mods listed in the user's `tab-buttons.json`, reread on change with `watchFolder`;
+  `tabs-md.files`, `.changes` and `.panel-<mod>` toggle a panel as its button does), `status-md`
   (workspace-status), `chrome-md` (workspace-chrome: header, footer, the slide), `spaces-md`
   (spaces: the whole rail, `HoverCard`), `agents-md` (agents: draws nothing on the rail), `toast-md` (toast; the layout's root
   `"toast": "toast-md"`: with the user's `notifications.json` `{"system": true}` it posts with

@@ -169,6 +169,38 @@ test("the status bar's text fades only while it's hiding or hidden", () => {
   assert.equal(statusFade.statusFaded(null), false);
 });
 
+// ---- tabs-md: a key opens a panel, as its button does (tabs-md.files, .changes, .panel-<mod>) -------
+
+test("a command opens a panel the layout has, and nothing else", async () => {
+  const { panelCommand } = await load("tabs-md", ["panelCommand"]);
+  const body = { children: [{ id: "files" }, { id: "panel-notes" }] };
+  assert.equal(panelCommand("files", body), true);
+  assert.equal(panelCommand("panel-notes", body), true);
+  assert.equal(panelCommand("panel-gone", body), false);
+  assert.equal(panelCommand("changes", body), false);
+  assert.equal(panelCommand("statusbar", { children: [{ id: "statusbar" }] }), false);
+  assert.equal(panelCommand("files", null), false);
+});
+
+test("a panel's button or key opens it, switches to it, closes it, and reopens it mid-close", async () => {
+  const store = new Map(), runs = [];
+  const body = { id: "panel-body", active: "files" }, panel = { id: "panel", hidden: true, size: { px: 300 }, children: [body] };
+  const stubs = { layout: () => ({ id: "root", children: [panel] }), shared: (k) => store.get(k), setShared: (k, v) => store.set(k, v), run: (...a) => runs.push(a) };
+  const { togglePanel } = await load("tabs-md", ["togglePanel"], stubs);
+  const cx = { timer: { after() {} } }; // slides only start here
+  const press = () => { globalThis.__stubs = stubs; runs.length = 0; togglePanel("panel-notes", cx); return runs.map((r) => r[0]); };
+  assert.deepEqual(press(), ["layout.select", "layout.resize", "layout.show"]);
+  assert.equal(store.get("panel.slide").show, true);
+  store.clear(); panel.hidden = false; // open, on Files
+  assert.deepEqual(press(), ["layout.select"]);
+  assert.equal(store.has("panel.slide"), false, "switching is instant");
+  body.active = "panel-notes";
+  press();
+  assert.equal(store.get("panel.slide").show, false);
+  press();
+  assert.equal(store.get("panel.slide").show, true, "turned round");
+});
+
 // ---- tabs-md: a finished chat already looked at stays idle after a reload ---------------------------
 // The "seen" record lived only in memory, so each reload of tabs-md (Herdr restarts, a mod update)
 // put every live chat whose last turn had finished back under Done (2026-12-07).

@@ -144,3 +144,7 @@
   `status.json` from 2026-12-09), not the chat's title: that's its first message, often a command
   such as `/clear`. Without reply text: "Ready for your next message"; a waiting chat with nothing
   said: "Waiting for you". The chat's title is no longer used in notifications.
+
+## 2026-12-29: a key can open a panel
+- `tabs-md.panel-<mod>` toggles that panel from `tab-buttons.json` as its button does, as do
+  `tabs-md.files` and `tabs-md.changes`. Bind them in keys.json under `layout:macos`.
